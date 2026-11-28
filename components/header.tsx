@@ -3,15 +3,16 @@
 import { useState } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { Phone, Circle } from "lucide-react"
+import { Phone, Circle, User } from "lucide-react"
 import { CALL_PHONE, CALL_PHONE_RAW, MAX_URL, getWhatsAppUrl, getTelegramUrl } from "@/lib/contacts"
-import { reachGoal, GOAL_PHONE_CLICK, GOAL_WHATSAPP_CLICK, GOAL_TELEGRAM_CLICK, GOAL_MAX_CLICK } from "@/lib/analytics"
+import { reachGoal, GOAL_PHONE_CLICK, GOAL_WHATSAPP_CLICK, GOAL_TELEGRAM_CLICK, GOAL_MAX_CLICK, GOAL_LK_CLICK } from "@/lib/analytics"
 import { WhatsAppIcon, TelegramIcon, MaxIcon } from "@/components/icons"
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
 
   const headerMessage = "Здравствуйте! Хочу узнать про сезонное хранение шин в Симферополе."
+  const LK_URL = "https://lk.otelshin.ru"
 
   return (
     <header className="bg-white shadow-sm sticky top-0 z-50 w-full max-w-full overflow-hidden">
@@ -103,6 +104,19 @@ export default function Header() {
               <TelegramIcon className="w-4 h-4" />
             </a>
 
+            {/* Личный кабинет */}
+            <a
+              href={LK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => reachGoal(GOAL_LK_CLICK, { location: "header_desktop" })}
+              className="border border-gray-200 hover:border-blue-500 hover:bg-blue-50 text-gray-700 hover:text-blue-600 px-3 py-2 rounded-lg font-medium transition-all duration-200 inline-flex items-center space-x-1.5 shadow-sm text-xs lg:text-sm whitespace-nowrap"
+              title="Личный кабинет OtelShin"
+            >
+              <User className="w-3.5 h-3.5 text-blue-600" />
+              <span>Кабинет</span>
+            </a>
+
             <Link
               href="/#pricing"
               className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg font-medium transition-all duration-300 inline-flex items-center shadow-sm text-xs lg:text-sm whitespace-nowrap"
@@ -113,6 +127,18 @@ export default function Header() {
 
           {/* Mobile Actions: Phone + Messengers (Strictly no horizontal overflow) */}
           <div className="md:hidden flex items-center space-x-1 sm:space-x-1.5 flex-shrink-0">
+            {/* LK Mobile */}
+            <a
+              href={LK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => reachGoal(GOAL_LK_CLICK, { location: "header_mobile" })}
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0 transition-transform active:scale-95 border border-blue-200"
+              title="Личный кабинет"
+            >
+              <User className="w-3.5 h-3.5" />
+            </a>
+
             <a
               href={`tel:${CALL_PHONE_RAW}`}
               onClick={() => reachGoal(GOAL_PHONE_CLICK, { location: "header_mobile" })}

@@ -63,6 +63,16 @@ export default function Footer() {
                   Контакты
                 </Link>
               </li>
+              <li>
+                <a
+                  href="https://lk.otelshin.ru"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-blue-400 hover:text-blue-300 transition-colors flex items-center gap-1"
+                >
+                  Личный кабинет ↗
+                </a>
+              </li>
             </ul>
           </div>
 

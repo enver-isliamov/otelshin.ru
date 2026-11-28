@@ -5,6 +5,7 @@ export const GOAL_WHATSAPP_CLICK = "whatsapp_click"
 export const GOAL_TELEGRAM_CLICK = "telegram_click"
 export const GOAL_MAX_CLICK = "max_click"
 export const GOAL_ORDER_SUBMIT = "order_submit"
+export const GOAL_LK_CLICK = "lk_click"
 
 declare global {
   interface Window {
