@@ -437,6 +437,32 @@ export async function POST(request: NextRequest) {
         }
 
         if (matchedRows.length === 0) {
+          if (ADMIN_CHAT_IDS.has(String(chatId))) {
+            await supabaseAdminFetch(`bot_sessions?chat_id=eq.${encodeURIComponent(authKey)}`, {
+              method: "PATCH",
+              body: JSON.stringify({
+                state: "verified",
+                data: {
+                  ...(authRows?.[0]?.data || {}),
+                  phoneLast10,
+                  tgChatId: String(chatId),
+                },
+                updated_at: new Date().toISOString(),
+              }),
+            })
+
+            await supabaseAdminFetch(`bot_sessions?chat_id=eq.${encodeURIComponent(tgKey)}`, {
+              method: "DELETE",
+            })
+
+            await sendTelegramHtml(
+              chatId,
+              "✅ <b>Вход выполнен в режиме администратора!</b>\nВернитесь в браузер на <a href=\"https://my.otelshin.ru\">my.otelshin.ru</a> — там доступен просмотр всех клиентов.",
+              { remove_keyboard: true }
+            )
+            return NextResponse.json({ ok: true })
+          }
+
           await supabaseAdminFetch(`bot_sessions?chat_id=eq.${encodeURIComponent(authKey)}`, {
             method: "PATCH",
             body: JSON.stringify({

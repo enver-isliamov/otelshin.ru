@@ -21,7 +21,11 @@ import { MAX_URL, getWhatsAppUrl } from "@/lib/contacts"
 
 interface LoginLandingProps {
   initialError?: string
-  onAuthorized: (activeOrder: PublicClientCard, historyOrders: PublicHistoryItem[]) => void
+  onAuthorized: (
+    activeOrder: PublicClientCard | null,
+    historyOrders: PublicHistoryItem[],
+    isAdmin?: boolean
+  ) => void
   onSubmitLead: (phone: string) => Promise<void>
 }
 
@@ -127,9 +131,13 @@ export default function LoginLanding({
           })
           const pollData = await pollRes.json()
 
-          if (pollData.status === "verified" && pollData.activeOrder) {
+          if (pollData.status === "verified" && (pollData.activeOrder || pollData.isAdmin)) {
             stopPolling()
-            onAuthorized(pollData.activeOrder, pollData.historyOrders || [])
+            onAuthorized(
+              pollData.activeOrder || null,
+              pollData.historyOrders || [],
+              Boolean(pollData.isAdmin)
+            )
           } else if (pollData.status === "not_found") {
             stopPolling()
             setNotFoundPhone(pollData.phoneLast10 || "")

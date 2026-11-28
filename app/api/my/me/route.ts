@@ -9,7 +9,7 @@ export async function GET() {
     }
 
     const { activeOrder, historyOrders } = await findClientOrdersByPhone(session.phoneLast10)
-    if (!activeOrder) {
+    if (!activeOrder && !session.isAdmin) {
       const res = NextResponse.json({ authenticated: false })
       clearSessionCookie(res)
       return res
@@ -17,6 +17,7 @@ export async function GET() {
 
     return NextResponse.json({
       authenticated: true,
+      isAdmin: session.isAdmin,
       activeOrder,
       historyOrders,
     })

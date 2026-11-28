@@ -13,6 +13,15 @@ import {
 export const SESSION_COOKIE_NAME = "my_otelshin_session"
 const SESSION_TTL_SEC = 30 * 24 * 60 * 60 // 30 days
 
+const ADMIN_CHAT_IDS = new Set(
+  ["96609347", process.env.TELEGRAM_CHAT_ID].filter(Boolean) as string[]
+)
+
+export function isAdminChatId(chatId: string | number | null | undefined): boolean {
+  if (chatId === null || chatId === undefined) return false
+  return ADMIN_CHAT_IDS.has(String(chatId))
+}
+
 function getSecret(): string {
   return (
     process.env.SESSION_SECRET ||
@@ -49,9 +58,11 @@ export async function supabaseAdminFetch(path: string, init?: RequestInit) {
   })
 }
 
-export function signSessionToken(phoneLast10: string): string {
+export function signSessionToken(phoneLast10: string, isAdmin = false): string {
   const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SEC
-  const payload = Buffer.from(JSON.stringify({ p: phoneLast10, exp })).toString("base64url")
+  const payloadObj: Record<string, unknown> = { p: phoneLast10, exp }
+  if (isAdmin) payloadObj.adm = true
+  const payload = Buffer.from(JSON.stringify(payloadObj)).toString("base64url")
   const sig = crypto
     .createHmac("sha256", getSecret())
     .update(payload)
@@ -59,7 +70,9 @@ export function signSessionToken(phoneLast10: string): string {
   return `${payload}.${sig}`
 }
 
-export function verifySessionToken(token: string | undefined | null): { phoneLast10: string } | null {
+export function verifySessionToken(
+  token: string | undefined | null
+): { phoneLast10: string; isAdmin: boolean } | null {
   if (!token || !token.includes(".")) return null
   const [payload, sig] = token.split(".")
   if (!payload || !sig) return null
@@ -79,14 +92,14 @@ export function verifySessionToken(token: string | undefined | null): { phoneLas
     if (!parsed?.p || !parsed?.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
       return null
     }
-    return { phoneLast10: String(parsed.p) }
+    return { phoneLast10: String(parsed.p), isAdmin: Boolean(parsed.adm) }
   } catch {
     return null
   }
 }
 
-export function attachSessionCookie(res: NextResponse, phoneLast10: string) {
-  const token = signSessionToken(phoneLast10)
+export function attachSessionCookie(res: NextResponse, phoneLast10: string, isAdmin = false) {
+  const token = signSessionToken(phoneLast10, isAdmin)
   res.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -106,7 +119,10 @@ export function clearSessionCookie(res: NextResponse) {
   })
 }
 
-export async function getSessionFromCookies(): Promise<{ phoneLast10: string } | null> {
+export async function getSessionFromCookies(): Promise<{
+  phoneLast10: string
+  isAdmin: boolean
+} | null> {
   const cookieStore = await cookies()
   const raw = cookieStore.get(SESSION_COOKIE_NAME)?.value
   return verifySessionToken(raw)

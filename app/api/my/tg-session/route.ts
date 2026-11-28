@@ -4,6 +4,7 @@ import {
   supabaseAdminFetch,
   attachSessionCookie,
   findClientOrdersByPhone,
+  isAdminChatId,
 } from "@/lib/my-session"
 import { normalizePhoneLast10 } from "@/lib/my-cabinet"
 
@@ -102,6 +103,7 @@ export async function GET(req: NextRequest) {
 
     if (session.state === "verified" && session.data?.phoneLast10) {
       const phoneLast10 = String(session.data.phoneLast10)
+      const isAdmin = isAdminChatId(session.data?.tgChatId)
       const { activeOrder, historyOrders } = await findClientOrdersByPhone(phoneLast10)
 
       // Clean up one-time auth session
@@ -109,7 +111,7 @@ export async function GET(req: NextRequest) {
         method: "DELETE",
       })
 
-      if (!activeOrder) {
+      if (!activeOrder && !isAdmin) {
         return NextResponse.json({
           status: "not_found",
           phoneLast10,
@@ -118,10 +120,11 @@ export async function GET(req: NextRequest) {
 
       const response = NextResponse.json({
         status: "verified",
+        isAdmin,
         activeOrder,
         historyOrders,
       })
-      attachSessionCookie(response, phoneLast10)
+      attachSessionCookie(response, phoneLast10, isAdmin)
       return response
     }
 

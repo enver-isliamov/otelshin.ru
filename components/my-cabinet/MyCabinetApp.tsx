@@ -1,15 +1,60 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useCallback } from "react"
 import type { PublicClientCard, PublicHistoryItem } from "@/lib/my-cabinet"
 import LoginLanding from "./LoginLanding"
 import ClientDashboard from "./ClientDashboard"
+import AdminClientBar, { type AdminClientListItem } from "./AdminClientBar"
 
 export default function MyCabinetApp() {
   const [authStatus, setAuthStatus] = useState<"pending" | "unauthorized" | "authorized">("pending")
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [adminClients, setAdminClients] = useState<AdminClientListItem[]>([])
+  const [loadingAdminList, setLoadingAdminList] = useState(false)
+  const [loadingAdminClient, setLoadingAdminClient] = useState(false)
   const [clientData, setClientData] = useState<PublicClientCard | null>(null)
   const [historyData, setHistoryData] = useState<PublicHistoryItem[]>([])
   const [initialError, setInitialError] = useState<string>("")
+
+  const handleSelectAdminClient = useCallback(async (item: AdminClientListItem) => {
+    setLoadingAdminClient(true)
+    try {
+      const qs = item.phoneLast10
+        ? `phone=${encodeURIComponent(item.phoneLast10)}`
+        : `rowId=${encodeURIComponent(item.rowId)}`
+      const res = await fetch(`/api/my/admin/clients?${qs}`, { cache: "no-store" })
+      const data = await res.json()
+      if (res.ok && data.activeOrder) {
+        setClientData(data.activeOrder)
+        setHistoryData(data.historyOrders || [])
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingAdminClient(false)
+    }
+  }, [])
+
+  const loadAdminClients = useCallback(
+    async (autoPickFirst: boolean) => {
+      setLoadingAdminList(true)
+      try {
+        const res = await fetch("/api/my/admin/clients", { cache: "no-store" })
+        const data = await res.json()
+        if (res.ok && Array.isArray(data.clients)) {
+          setAdminClients(data.clients)
+          if (autoPickFirst && data.clients.length > 0) {
+            await handleSelectAdminClient(data.clients[0])
+          }
+        }
+      } catch {
+        // ignore
+      } finally {
+        setLoadingAdminList(false)
+      }
+    },
+    [handleSelectAdminClient]
+  )
 
   useEffect(() => {
     const initAuth = async () => {
@@ -41,10 +86,15 @@ export default function MyCabinetApp() {
         const meRes = await fetch("/api/my/me", { cache: "no-store" })
         const meData = await meRes.json()
 
-        if (meRes.ok && meData.authenticated && meData.activeOrder) {
-          setClientData(meData.activeOrder)
+        if (meRes.ok && meData.authenticated && (meData.activeOrder || meData.isAdmin)) {
+          const adminFlag = Boolean(meData.isAdmin)
+          setIsAdmin(adminFlag)
+          setClientData(meData.activeOrder || null)
           setHistoryData(meData.historyOrders || [])
           setAuthStatus("authorized")
+          if (adminFlag) {
+            loadAdminClients(!meData.activeOrder)
+          }
         } else {
           setAuthStatus("unauthorized")
         }
@@ -54,15 +104,20 @@ export default function MyCabinetApp() {
     }
 
     initAuth()
-  }, [])
+  }, [loadAdminClients])
 
   const handleAuthorizedSuccess = (
-    activeOrder: PublicClientCard,
-    historyOrders: PublicHistoryItem[]
+    activeOrder: PublicClientCard | null,
+    historyOrders: PublicHistoryItem[],
+    adminFlag = false
   ) => {
+    setIsAdmin(adminFlag)
     setClientData(activeOrder)
     setHistoryData(historyOrders || [])
     setAuthStatus("authorized")
+    if (adminFlag) {
+      loadAdminClients(!activeOrder)
+    }
   }
 
   const handleSubmitLead = async (phone: string) => {
@@ -89,6 +144,8 @@ export default function MyCabinetApp() {
     } catch {
       // ignore
     }
+    setIsAdmin(false)
+    setAdminClients([])
     setClientData(null)
     setHistoryData([])
     setAuthStatus("unauthorized")
@@ -103,13 +160,37 @@ export default function MyCabinetApp() {
     )
   }
 
-  if (authStatus === "authorized" && clientData) {
+  if (authStatus === "authorized" && (clientData || isAdmin)) {
     return (
-      <ClientDashboard
-        client={clientData}
-        history={historyData}
-        onLogout={handleLogout}
-      />
+      <>
+        {isAdmin && (
+          <AdminClientBar
+            clients={adminClients}
+            loadingList={loadingAdminList}
+            loadingClient={loadingAdminClient}
+            activeClientName={clientData?.name}
+            activeClientPhone={clientData?.phone}
+            defaultOpen={!clientData}
+            onSelectClient={handleSelectAdminClient}
+          />
+        )}
+        {clientData ? (
+          <ClientDashboard
+            key={`${clientData.phone}-${clientData.contract}`}
+            client={clientData}
+            history={historyData}
+            onLogout={handleLogout}
+          />
+        ) : (
+          <div className="min-h-screen bg-[#f0f2f5] flex flex-col items-center justify-center p-4 text-center">
+            <p className="text-sm text-[#606770]">
+              {loadingAdminList || loadingAdminClient
+                ? "Загружаем список клиентов..."
+                : "Выберите клиента в панели администратора выше."}
+            </p>
+          </div>
+        )}
+      </>
     )
   }
 
