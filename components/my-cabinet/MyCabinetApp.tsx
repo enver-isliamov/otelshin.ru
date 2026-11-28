@@ -5,35 +5,47 @@ import type { PublicClientCard, PublicHistoryItem } from "@/lib/my-cabinet"
 import LoginLanding from "./LoginLanding"
 import ClientDashboard from "./ClientDashboard"
 
-const STORAGE_KEY = "my_otelshin_auth_phone"
-
 export default function MyCabinetApp() {
   const [authStatus, setAuthStatus] = useState<"pending" | "unauthorized" | "authorized">("pending")
   const [clientData, setClientData] = useState<PublicClientCard | null>(null)
   const [historyData, setHistoryData] = useState<PublicHistoryItem[]>([])
+  const [initialError, setInitialError] = useState<string>("")
 
   useEffect(() => {
-    const checkSavedAuth = async () => {
+    const initAuth = async () => {
       try {
-        const savedPhone = localStorage.getItem(STORAGE_KEY)
-        if (!savedPhone) {
-          setAuthStatus("unauthorized")
-          return
+        // 1. Check Magic Link ?k=<token>
+        const urlParams = new URLSearchParams(window.location.search)
+        const magicToken = urlParams.get("k")
+        if (magicToken) {
+          const res = await fetch("/api/my/magic", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: magicToken }),
+          })
+          const data = await res.json()
+          // Clean token from address bar
+          window.history.replaceState({}, "", window.location.pathname)
+
+          if (res.ok && data.success && data.activeOrder) {
+            setClientData(data.activeOrder)
+            setHistoryData(data.historyOrders || [])
+            setAuthStatus("authorized")
+            return
+          } else {
+            setInitialError(data.error || "Персональная ссылка недействительна или устарела.")
+          }
         }
 
-        const res = await fetch("/api/my/auth", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone: savedPhone }),
-        })
-        const data = await res.json()
+        // 2. Check existing HttpOnly cookie session
+        const meRes = await fetch("/api/my/me", { cache: "no-store" })
+        const meData = await meRes.json()
 
-        if (res.ok && data.found && data.activeOrder) {
-          setClientData(data.activeOrder)
-          setHistoryData(data.historyOrders || [])
+        if (meRes.ok && meData.authenticated && meData.activeOrder) {
+          setClientData(meData.activeOrder)
+          setHistoryData(meData.historyOrders || [])
           setAuthStatus("authorized")
         } else {
-          localStorage.removeItem(STORAGE_KEY)
           setAuthStatus("unauthorized")
         }
       } catch {
@@ -41,30 +53,16 @@ export default function MyCabinetApp() {
       }
     }
 
-    checkSavedAuth()
+    initAuth()
   }, [])
 
-  const handleAuthorize = async (phone: string): Promise<{ found: boolean }> => {
-    const res = await fetch("/api/my/auth", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone }),
-    })
-    const data = await res.json()
-
-    if (!res.ok) {
-      throw new Error(data.error || "Ошибка при проверке номера")
-    }
-
-    if (data.found && data.activeOrder) {
-      localStorage.setItem(STORAGE_KEY, phone)
-      setClientData(data.activeOrder)
-      setHistoryData(data.historyOrders || [])
-      setAuthStatus("authorized")
-      return { found: true }
-    }
-
-    return { found: false }
+  const handleAuthorizedSuccess = (
+    activeOrder: PublicClientCard,
+    historyOrders: PublicHistoryItem[]
+  ) => {
+    setClientData(activeOrder)
+    setHistoryData(historyOrders || [])
+    setAuthStatus("authorized")
   }
 
   const handleSubmitLead = async (phone: string) => {
@@ -80,14 +78,17 @@ export default function MyCabinetApp() {
     }
 
     if (data.activeOrder) {
-      localStorage.setItem(STORAGE_KEY, phone)
       setClientData(data.activeOrder)
       setHistoryData([])
     }
   }
 
-  const handleLogout = () => {
-    localStorage.removeItem(STORAGE_KEY)
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/my/logout", { method: "POST" })
+    } catch {
+      // ignore
+    }
     setClientData(null)
     setHistoryData([])
     setAuthStatus("unauthorized")
@@ -114,7 +115,8 @@ export default function MyCabinetApp() {
 
   return (
     <LoginLanding
-      onAuthorize={handleAuthorize}
+      initialError={initialError}
+      onAuthorized={handleAuthorizedSuccess}
       onSubmitLead={handleSubmitLead}
     />
   )

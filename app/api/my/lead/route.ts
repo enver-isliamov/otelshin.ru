@@ -1,5 +1,7 @@
+import crypto from "crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { normalizePhoneLast10, mapClientRowToPublic } from "@/lib/my-cabinet"
+import { supabaseAdminFetch, attachSessionCookie } from "@/lib/my-session"
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,22 +17,10 @@ export async function POST(req: NextRequest) {
     }
 
     const formattedPhone = `7${digits}`
-    const supabaseUrl =
-      process.env.SUPABASE_URL ||
-      process.env.NEXT_PUBLIC_SUPABASE_URL ||
-      "https://jmhtmsptamohfcgsokwc.supabase.co"
-    const serviceKey =
-      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY
-
-    if (!serviceKey) {
-      return NextResponse.json(
-        { error: "Ошибка конфигурации сервера" },
-        { status: 500 }
-      )
-    }
-
     const nowIso = new Date().toISOString()
     const newId = `c_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`
+    const accessToken = crypto.randomBytes(6).toString("hex")
+    const accessCode = String(Math.floor(100000 + Math.random() * 900000))
 
     const payload = {
       id: newId,
@@ -48,15 +38,14 @@ export async function POST(req: NextRequest) {
         "Статус сделки": "Ожидает обработки",
         "Источник трафика": "Личный кабинет my.otelshin.ru",
         "Дата добавления": nowIso,
+        access_token: accessToken,
+        access_code: accessCode,
       },
     }
 
-    const res = await fetch(`${supabaseUrl}/rest/v1/clients`, {
+    const res = await supabaseAdminFetch("clients", {
       method: "POST",
       headers: {
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-        "Content-Type": "application/json",
         Prefer: "return=representation",
       },
       body: JSON.stringify(payload),
@@ -74,7 +63,6 @@ export async function POST(req: NextRequest) {
     const inserted = await res.json()
     const row = Array.isArray(inserted) ? inserted[0] : payload
 
-    // Optional Telegram alert if configured
     const tgToken = process.env.TELEGRAM_BOT_TOKEN
     const tgChatId = process.env.TELEGRAM_CHAT_ID
     if (tgToken && tgChatId) {
@@ -84,7 +72,7 @@ export async function POST(req: NextRequest) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             chat_id: tgChatId,
-            text: `🆕 Новая заявка из Личного Кабинета (my.otelshin.ru)\n📞 Телефон: +${formattedPhone}`,
+            text: `🆕 Новая заявка из Личного Кабинета (my.otelshin.ru)\n📞 Телефон: +${formattedPhone}\n🔑 Код доступа: ${accessCode}`,
           }),
         })
       } catch (e) {
@@ -92,10 +80,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       activeOrder: mapClientRowToPublic(row),
     })
+    attachSessionCookie(response, digits)
+    return response
   } catch (err) {
     console.error("Lead API error:", err)
     return NextResponse.json(

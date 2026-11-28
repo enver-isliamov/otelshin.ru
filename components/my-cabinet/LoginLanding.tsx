@@ -1,10 +1,27 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
-import { Truck, Sun, ShieldCheck, Camera, Bell, Wrench, FileText, CheckCircle2, Check } from "lucide-react"
+import React, { useState, useEffect, useRef } from "react"
+import {
+  Truck,
+  Sun,
+  ShieldCheck,
+  Camera,
+  Bell,
+  Wrench,
+  FileText,
+  CheckCircle2,
+  Check,
+  KeyRound,
+  ExternalLink,
+  Phone,
+} from "lucide-react"
+import type { PublicClientCard, PublicHistoryItem } from "@/lib/my-cabinet"
+import { TelegramIcon, WhatsAppIcon, MaxIcon } from "@/components/icons"
+import { CALL_PHONE, CALL_PHONE_RAW, MAX_URL, getWhatsAppUrl } from "@/lib/contacts"
 
 interface LoginLandingProps {
-  onAuthorize: (phone: string) => Promise<{ found: boolean }>
+  initialError?: string
+  onAuthorized: (activeOrder: PublicClientCard, historyOrders: PublicHistoryItem[]) => void
   onSubmitLead: (phone: string) => Promise<void>
 }
 
@@ -36,12 +53,24 @@ const formatDisplayPhone = (raw: string) => {
   return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6, 8)}-${digits.slice(8, 10)}`
 }
 
-export default function LoginLanding({ onAuthorize, onSubmitLead }: LoginLandingProps) {
+export default function LoginLanding({
+  initialError = "",
+  onAuthorized,
+  onSubmitLead,
+}: LoginLandingProps) {
+  const [mode, setMode] = useState<"telegram" | "code">("telegram")
   const [phone, setPhone] = useState("")
-  const [status, setStatus] = useState<"idle" | "submitting" | "not_found" | "success" | "error">("idle")
-  const [error, setError] = useState("")
+  const [accessCode, setAccessCode] = useState("")
+  const [status, setStatus] = useState<
+    "idle" | "submitting" | "waiting_tg" | "not_found" | "success" | "error"
+  >(initialError ? "error" : "idle")
+  const [error, setError] = useState(initialError)
+  const [tgBotUrl, setTgBotUrl] = useState("")
+  const [notFoundPhone, setNotFoundPhone] = useState("")
+
   const [benefitIndex, setBenefitIndex] = useState(0)
   const [isBenefitVisible, setIsBenefitVisible] = useState(true)
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -54,49 +83,144 @@ export default function LoginLanding({ onAuthorize, onSubmitLead }: LoginLanding
     return () => clearInterval(interval)
   }, [])
 
+  useEffect(() => {
+    return () => {
+      if (pollTimerRef.current) clearInterval(pollTimerRef.current)
+    }
+  }, [])
+
   const getCleanPhone = () => phone.replace(/\D/g, "").slice(0, 10)
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const stopPolling = () => {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current)
+      pollTimerRef.current = null
+    }
+  }
+
+  const handleStartTelegramAuth = async (e: React.FormEvent) => {
     e.preventDefault()
     const cleanDigits = getCleanPhone()
-    if (cleanDigits.length < 10) {
-      setError("Пожалуйста, введите полный номер телефона")
+    if (cleanDigits.length > 0 && cleanDigits.length < 10) {
+      setError("Введите номер телефона полностью или оставьте поле пустым")
+      setStatus("error")
       return
     }
 
-    const fullPhone = `+7${cleanDigits}`
     setError("")
+    setStatus("submitting")
+    stopPolling()
 
-    if (status === "not_found") {
-      setStatus("submitting")
-      try {
-        await onSubmitLead(fullPhone)
-        setStatus("success")
-      } catch (err) {
-        setStatus("error")
-        setError(err instanceof Error ? err.message : "Ошибка связи. Попробуйте позже.")
+    try {
+      const res = await fetch("/api/my/tg-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: cleanDigits ? `+7${cleanDigits}` : "" }),
+      })
+      const data = await res.json()
+
+      if (!res.ok || !data.sessionId || !data.botUrl) {
+        throw new Error(data.error || "Не удалось запустить вход через Telegram")
       }
+
+      setTgBotUrl(data.botUrl)
+      setStatus("waiting_tg")
+      window.open(data.botUrl, "_blank")
+
+      // Poll every 1.5s for Telegram verification
+      pollTimerRef.current = setInterval(async () => {
+        try {
+          const pollRes = await fetch(`/api/my/tg-session?id=${data.sessionId}`, {
+            cache: "no-store",
+          })
+          const pollData = await pollRes.json()
+
+          if (pollData.status === "verified" && pollData.activeOrder) {
+            stopPolling()
+            onAuthorized(pollData.activeOrder, pollData.historyOrders || [])
+          } else if (pollData.status === "not_found") {
+            stopPolling()
+            setNotFoundPhone(pollData.phoneLast10 || cleanDigits)
+            if (pollData.phoneLast10 && !cleanDigits) {
+              setPhone(pollData.phoneLast10)
+            }
+            setStatus("not_found")
+            setError(
+              "Номер подтверждён, но активный договор не найден в базе. Вы можете оставить заявку на хранение!"
+            )
+          } else if (pollData.status === "mismatch") {
+            stopPolling()
+            setStatus("error")
+            setError("Номер вашего Telegram не совпадает с номером, указанным на сайте.")
+          } else if (pollData.status === "expired" || pollData.status === "invalid") {
+            stopPolling()
+            setStatus("error")
+            setError("Время ожидания истекло. Попробуйте войти снова.")
+          }
+        } catch {
+          // keep polling
+        }
+      }, 1500)
+    } catch (err) {
+      setStatus("error")
+      setError(err instanceof Error ? err.message : "Ошибка соединения")
+    }
+  }
+
+  const handleCodeLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const cleanDigits = getCleanPhone()
+    const cleanCode = accessCode.replace(/\D/g, "").slice(0, 6)
+
+    if (cleanDigits.length < 10 || cleanCode.length !== 6) {
+      setStatus("error")
+      setError("Введите 10-значный номер телефона и 6-значный код доступа")
+      return
+    }
+
+    setError("")
+    setStatus("submitting")
+
+    try {
+      const res = await fetch("/api/my/magic", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone: `+7${cleanDigits}`,
+          code: cleanCode,
+        }),
+      })
+      const data = await res.json()
+
+      if (!res.ok || !data.success || !data.activeOrder) {
+        setStatus("error")
+        setError(data.error || "Неверный номер телефона или код доступа")
+        return
+      }
+
+      onAuthorized(data.activeOrder, data.historyOrders || [])
+    } catch {
+      setStatus("error")
+      setError("Ошибка соединения. Попробуйте позже.")
+    }
+  }
+
+  const handleLeadClick = async () => {
+    const targetDigits = notFoundPhone || getCleanPhone()
+    if (targetDigits.length < 10) {
+      setError("Введите корректный номер телефона")
       return
     }
 
     setStatus("submitting")
+    setError("")
     try {
-      const result = await onAuthorize(fullPhone)
-      if (!result.found) {
-        setStatus("not_found")
-        setError(
-          "Договор с таким номером не найден в базе клиентов. Вы можете оставить заявку на хранение или проверить правильность номера."
-        )
-      }
+      await onSubmitLead(`+7${targetDigits}`)
+      setStatus("success")
     } catch (err) {
       setStatus("error")
-      setError(err instanceof Error ? err.message : "Ошибка связи при проверке номера. Попробуйте позже.")
+      setError(err instanceof Error ? err.message : "Ошибка отправки заявки")
     }
-  }
-
-  const handleResetNotFound = () => {
-    setStatus("idle")
-    setError("")
   }
 
   if (status === "success") {
@@ -107,17 +231,20 @@ export default function LoginLanding({ onAuthorize, onSubmitLead }: LoginLanding
         </div>
         <h2 className="text-3xl font-bold mb-4 text-[#1c1e21]">Заявка принята!</h2>
         <p className="text-[#606770] text-lg leading-relaxed max-w-xs">
-          Ваш персональный менеджер уже получил уведомление. Мы свяжемся с вами в ближайшее время для открытия доступа.
+          Ваш персональный менеджер уже получил уведомление. Мы свяжемся с вами в ближайшее время.
         </p>
       </div>
     )
   }
 
+  const requestLinkMessage = `Здравствуйте! Пришлите, пожалуйста, персональную ссылку для входа в мой личный кабинет my.otelshin.ru${
+    getCleanPhone().length === 10 ? ` (номер +7${getCleanPhone()})` : ""
+  }.`
+
   return (
     <div className="flex flex-col h-screen bg-[#f0f2f5] overflow-hidden font-sans text-[#1c1e21]">
-      {/* Scrollable Content */}
-      <div className="flex-1 overflow-y-auto pb-[380px] max-w-2xl w-full mx-auto">
-        {/* Hero Section */}
+      {/* Scrollable Landing Content */}
+      <div className="flex-1 overflow-y-auto pb-[410px] max-w-2xl w-full mx-auto">
         <div className="relative pt-12 pb-6 px-6 text-center">
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-64 bg-gradient-to-b from-blue-500/10 to-transparent rounded-b-[50px] pointer-events-none" />
           <div className="relative z-10 flex flex-col items-center">
@@ -133,7 +260,6 @@ export default function LoginLanding({ onAuthorize, onSubmitLead }: LoginLanding
           </div>
         </div>
 
-        {/* Value Proposition Cards */}
         <div className="px-5 space-y-4">
           <FeatureCard
             icon={<Truck className="w-6 h-6" />}
@@ -152,7 +278,6 @@ export default function LoginLanding({ onAuthorize, onSubmitLead }: LoginLanding
           />
         </div>
 
-        {/* How We Work Steps */}
         <div className="mt-8 px-6">
           <h3 className="text-lg font-bold text-[#1c1e21] mb-4 text-center">Процесс прост</h3>
           <div className="flex justify-between items-start text-center relative">
@@ -163,9 +288,7 @@ export default function LoginLanding({ onAuthorize, onSubmitLead }: LoginLanding
                 1
               </div>
               <p className="text-xs font-medium text-[#1c1e21]">
-                Приём и
-                <br />
-                фотоотчет
+                Приём и<br />фотоотчет
               </p>
             </div>
             <div className="flex flex-col items-center gap-2 flex-1 relative z-10">
@@ -173,9 +296,7 @@ export default function LoginLanding({ onAuthorize, onSubmitLead }: LoginLanding
                 2
               </div>
               <p className="text-xs font-medium text-[#1c1e21]">
-                Маркировка
-                <br />
-                и склад
+                Маркировка<br />и склад
               </p>
             </div>
             <div className="flex flex-col items-center gap-2 flex-1 relative z-10">
@@ -183,14 +304,11 @@ export default function LoginLanding({ onAuthorize, onSubmitLead }: LoginLanding
                 3
               </div>
               <p className="text-xs font-medium text-[#1c1e21]">
-                Выдача за
-                <br />
-                15 минут
+                Выдача за<br />15 минут
               </p>
             </div>
           </div>
 
-          {/* Value Add */}
           <div className="mt-5 flex items-start justify-center gap-3 text-left bg-green-50 p-3 rounded-xl border border-green-200/70 mx-2">
             <div className="mt-0.5 text-green-600 flex-shrink-0">
               <CheckCircle2 className="w-5 h-5" />
@@ -204,7 +322,6 @@ export default function LoginLanding({ onAuthorize, onSubmitLead }: LoginLanding
           </div>
         </div>
 
-        {/* Inside the App */}
         <div className="mt-10 px-6 mb-6">
           <div className="text-center mb-6">
             <h3 className="text-xl font-bold text-[#1c1e21]">Ваш Личный Кабинет</h3>
@@ -219,7 +336,6 @@ export default function LoginLanding({ onAuthorize, onSubmitLead }: LoginLanding
           </div>
         </div>
 
-        {/* Value Statement Carousel */}
         <div className="px-6 mb-2 text-center h-[140px] flex items-center justify-center">
           <div
             className={`bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-5 border border-blue-100 shadow-sm w-full transition-all duration-300 ease-in-out ${
@@ -248,99 +364,243 @@ export default function LoginLanding({ onAuthorize, onSubmitLead }: LoginLanding
 
       {/* Fixed Bottom Sheet Form */}
       <div className="fixed bottom-0 left-0 right-0 z-30">
-        <div className="h-10 bg-gradient-to-b from-transparent to-[#f0f2f5]/80 pointer-events-none" />
-        <div className="bg-white rounded-t-[30px] shadow-[0_-10px_40px_rgba(0,0,0,0.1)] p-6 pb-8 border-t border-gray-200/70">
+        <div className="h-10 bg-gradient-to-b from-transparent to-[#f0f2f5]/85 pointer-events-none" />
+        <div className="bg-white rounded-t-[30px] shadow-[0_-10px_40px_rgba(0,0,0,0.1)] p-5 sm:p-6 pb-7 border-t border-gray-200/70">
           <div className="max-w-md mx-auto">
-            <div className="text-center px-1">
+            <div className="text-center mb-3">
               <p className="text-[11px] text-[#606770] font-medium leading-tight">
                 {status === "not_found"
                   ? "Хотите стать клиентом сервиса «Отель Шин»?"
-                  : "Личный кабинет клиента «Отель Шин»"}
+                  : "Защищённый вход в Личный кабинет «Отель Шин»"}
               </p>
-            </div>
-            <div className="text-center mb-3">
-              <p className="text-sm font-semibold text-[#1c1e21]">
-                {status === "not_found"
+              <p className="text-sm font-semibold text-[#1c1e21] mt-0.5">
+                {status === "waiting_tg"
+                  ? "Подтвердите номер в Telegram-боте"
+                  : status === "not_found"
                   ? "Оставить заявку на сезонное хранение"
-                  : "Введите номер телефона для входа"}
+                  : mode === "telegram"
+                  ? "Войдите в 1 клик через Telegram"
+                  : "Вход по телефону и коду доступа"}
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-3">
-              <div className="relative group">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                  <span className="text-[#606770] group-focus-within:text-[#007bff] transition-colors font-semibold text-base">
-                    +7
-                  </span>
+            {status === "waiting_tg" ? (
+              <div className="space-y-3 text-center">
+                <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 flex flex-col items-center gap-2">
+                  <div className="w-8 h-8 border-3 border-sky-200 border-t-sky-500 rounded-full animate-spin" />
+                  <p className="text-xs text-[#1c1e21] font-medium leading-relaxed">
+                    Нажмите <b>«📱 Подтвердить мой номер»</b> в открывшемся боте Telegram, затем
+                    просто вернитесь в этот браузер.
+                  </p>
                 </div>
-                <input
-                  type="tel"
-                  value={formatDisplayPhone(phone)}
-                  onChange={(e) => {
-                    const val = e.target.value
-                      .replace(/^(\+7|8)/, "")
-                      .replace(/\D/g, "")
-                      .slice(0, 10)
-                    setPhone(val)
-                    if (status === "not_found" || status === "error") {
-                      setStatus("idle")
-                      setError("")
-                    }
+
+                <a
+                  href={tgBotUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full bg-sky-500 hover:bg-sky-600 text-white font-bold text-sm py-3 rounded-2xl shadow-md flex items-center justify-center gap-2 transition-all"
+                >
+                  <TelegramIcon className="w-4 h-4" />
+                  <span>Открыть Telegram-бота</span>
+                  <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopPolling()
+                    setStatus("idle")
                   }}
-                  placeholder="(999) 000-00-00"
-                  className={`w-full pl-12 pr-4 py-3.5 bg-[#f0f2f5] border-2 rounded-2xl text-xl font-bold tracking-wide text-[#1c1e21] placeholder-[#606770]/40 focus:outline-none transition-all ${
-                    error
-                      ? "border-red-500/50 focus:border-red-500 focus:ring-4 focus:ring-red-500/10"
-                      : "border-transparent focus:border-[#007bff] focus:ring-4 focus:ring-[#007bff]/10"
-                  }`}
-                  inputMode="numeric"
-                />
+                  className="w-full text-xs text-[#606770] hover:text-[#1c1e21] py-1.5 font-medium"
+                >
+                  Отмена / выбрать другой способ
+                </button>
               </div>
-
-              {error && (
-                <div className="text-center text-red-600 text-xs sm:text-sm font-medium p-2.5 rounded-xl bg-red-50 border border-red-200">
-                  {error}
+            ) : status === "not_found" ? (
+              <div className="space-y-2.5">
+                {error && (
+                  <div className="text-center text-amber-800 text-xs font-medium p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+                    {error}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleLeadClick}
+                  className="w-full bg-green-600 text-white font-bold text-base py-3.5 rounded-2xl shadow-lg shadow-green-600/30 hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+                >
+                  <Check className="w-5 h-5 text-white stroke-[3]" />
+                  <span>Оставить заявку на хранение</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatus("idle")
+                    setError("")
+                  }}
+                  className="w-full text-xs text-[#606770] py-1.5 font-medium"
+                >
+                  ← Попробовать другой номер
+                </button>
+              </div>
+            ) : mode === "telegram" ? (
+              <form onSubmit={handleStartTelegramAuth} className="space-y-3">
+                <div className="relative group">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                    <span className="text-[#606770] group-focus-within:text-[#007bff] transition-colors font-semibold text-base">
+                      +7
+                    </span>
+                  </div>
+                  <input
+                    type="tel"
+                    value={formatDisplayPhone(phone)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                        .replace(/^(\+7|8)/, "")
+                        .replace(/\D/g, "")
+                        .slice(0, 10)
+                      setPhone(val)
+                      if (status === "error") {
+                        setStatus("idle")
+                        setError("")
+                      }
+                    }}
+                    placeholder="(999) 000-00-00 (необязательно)"
+                    className="w-full pl-12 pr-4 py-3 bg-[#f0f2f5] border-2 border-transparent focus:border-[#007bff] rounded-2xl text-base font-bold tracking-wide text-[#1c1e21] placeholder-[#606770]/50 focus:outline-none transition-all"
+                    inputMode="numeric"
+                  />
                 </div>
-              )}
 
-              {status === "not_found" ? (
-                <div className="space-y-2">
-                  <button
-                    type="submit"
-                    className="w-full bg-green-600 text-white font-bold text-base py-3.5 rounded-2xl shadow-lg shadow-green-600/30 hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
-                  >
-                    <Check className="w-5 h-5 text-white stroke-[3]" />
-                    <span>Оставить заявку на хранение</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleResetNotFound}
-                    className="w-full bg-transparent hover:bg-[#f0f2f5] text-[#606770] font-medium text-xs py-2 rounded-xl transition-all"
-                  >
-                    ← Ввести другой номер телефона
-                  </button>
-                </div>
-              ) : (
+                {error && (
+                  <div className="text-center text-red-600 text-xs font-medium p-2.5 rounded-xl bg-red-50 border border-red-200">
+                    {error}
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  disabled={status === "submitting" || getCleanPhone().length < 10}
-                  className="w-full bg-[#007bff] text-white font-bold text-lg py-4 rounded-2xl shadow-lg shadow-blue-500/30 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 disabled:shadow-none disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  disabled={status === "submitting"}
+                  className="w-full bg-sky-500 hover:bg-sky-600 text-white font-bold text-base py-3.5 rounded-2xl shadow-lg shadow-sky-500/25 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                 >
-                  {status === "submitting" ? (
-                    <span className="flex items-center gap-2">
-                      <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      Проверяем договор...
-                    </span>
-                  ) : (
-                    "Войти в кабинет"
-                  )}
+                  <TelegramIcon className="w-5 h-5" />
+                  <span>
+                    {status === "submitting" ? "Подготовка..." : "Войти через Telegram"}
+                  </span>
                 </button>
-              )}
 
-              <p className="text-[10px] text-center text-[#606770]/70 leading-tight px-4 pt-1">
-                Нажимая кнопку, вы принимаете условия публичной оферты сервиса OtelShin
-              </p>
-            </form>
+                <div className="flex items-center justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("code")
+                      setError("")
+                      setStatus("idle")
+                    }}
+                    className="text-xs font-semibold text-[#007bff] hover:underline flex items-center gap-1"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    Нет Telegram? Войти по коду / ссылке
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleCodeLogin} className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                      <span className="text-[#606770] font-semibold text-sm">+7</span>
+                    </div>
+                    <input
+                      type="tel"
+                      value={formatDisplayPhone(phone)}
+                      onChange={(e) => {
+                        const val = e.target.value
+                          .replace(/^(\+7|8)/, "")
+                          .replace(/\D/g, "")
+                          .slice(0, 10)
+                        setPhone(val)
+                      }}
+                      placeholder="(999) 000-00-00"
+                      className="w-full pl-9 pr-3 py-2.5 bg-[#f0f2f5] border border-gray-200 focus:border-[#007bff] rounded-xl text-sm font-bold text-[#1c1e21] focus:outline-none"
+                      inputMode="numeric"
+                    />
+                  </div>
+
+                  <input
+                    type="text"
+                    value={accessCode}
+                    onChange={(e) =>
+                      setAccessCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                    }
+                    placeholder="6-значный код"
+                    className="w-full px-3 py-2.5 bg-[#f0f2f5] border border-gray-200 focus:border-[#007bff] rounded-xl text-sm font-bold tracking-widest text-center text-[#1c1e21] focus:outline-none"
+                    inputMode="numeric"
+                  />
+                </div>
+
+                {error && (
+                  <div className="text-center text-red-600 text-xs font-medium p-2 rounded-xl bg-red-50 border border-red-200">
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={status === "submitting"}
+                  className="w-full bg-[#007bff] text-white font-bold text-base py-3 rounded-2xl shadow-md active:scale-[0.98] transition-all disabled:opacity-50"
+                >
+                  {status === "submitting" ? "Проверяем..." : "Войти по коду"}
+                </button>
+
+                {/* Запросить ссылку в WhatsApp / MAX / Позвонить */}
+                <div className="pt-1">
+                  <p className="text-[11px] text-[#606770] text-center mb-1.5">
+                    Нет кода? Получите персональную ссылку за 1 минуту:
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <a
+                      href={getWhatsAppUrl(requestLinkMessage)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
+                    >
+                      <WhatsAppIcon className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </a>
+                    <a
+                      href={MAX_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
+                    >
+                      <MaxIcon className="w-3.5 h-3.5" />
+                      <span>MAX</span>
+                    </a>
+                    <a
+                      href={`tel:${CALL_PHONE_RAW}`}
+                      title={`Позвонить: ${CALL_PHONE}`}
+                      className="py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      <span>Звонок</span>
+                    </a>
+                  </div>
+                </div>
+
+                <div className="text-center pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("telegram")
+                      setError("")
+                      setStatus("idle")
+                    }}
+                    className="text-xs font-medium text-[#606770] hover:text-[#1c1e21]"
+                  >
+                    ← Вернуться ко входу через Telegram
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       </div>

@@ -49,6 +49,18 @@ function getStatusBadge(status: string) {
 export default function ClientDashboard({ client, history, onLogout }: ClientDashboardProps) {
   const [showHistory, setShowHistory] = useState(false)
   const [showSupport, setShowSupport] = useState(false)
+  const [isInAppBrowser, setIsInAppBrowser] = useState(false)
+
+  React.useEffect(() => {
+    try {
+      const ua = navigator.userAgent || ""
+      if (/Telegram|Instagram|FBAN|FBAV|; wv\)/i.test(ua)) {
+        setIsInAppBrowser(true)
+      }
+    } catch {
+      // ignore
+    }
+  }, [])
 
   // Парсинг DOT-кодов
   const dotItems = useMemo(() => {
@@ -104,6 +116,14 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
   return (
     <div className="min-h-screen bg-[#f0f2f5] text-[#1c1e21] py-4 px-4 pb-10">
       <div className="w-full max-w-2xl mx-auto space-y-4 sm:space-y-5">
+        {/* In-App Browser (WebView) Hint */}
+        {isInAppBrowser && (
+          <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-900 leading-snug">
+            <b>Совет:</b> Вы открыли кабинет внутри мессенджера. Нажмите <b>⋮</b> или <b>🧭</b> в
+            углу экрана → <b>«Открыть в браузере»</b>, чтобы Safari/Chrome запомнил ваш вход.
+          </div>
+        )}
+
         {/* Back button when in History view */}
         {showHistory && (
           <button
