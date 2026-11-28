@@ -464,8 +464,8 @@ export default function LoginLanding({
                         setError("")
                       }
                     }}
-                    placeholder="(999) 000-00-00 (необязательно)"
-                    className="w-full pl-12 pr-4 py-3 bg-[#f0f2f5] border-2 border-transparent focus:border-[#007bff] rounded-2xl text-base font-bold tracking-wide text-[#1c1e21] placeholder-[#606770]/50 focus:outline-none transition-all"
+                    placeholder="(999) 000-00-00"
+                    className="w-full pl-12 pr-4 py-3 bg-[#f0f2f5] border-2 border-transparent focus:border-[#007bff] rounded-2xl text-lg font-bold tracking-wide text-[#1c1e21] placeholder-[#606770]/45 focus:outline-none transition-all"
                     inputMode="numeric"
                   />
                 </div>

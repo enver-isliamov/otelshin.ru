@@ -1,6 +1,7 @@
 import type React from "react"
 import type { Metadata, Viewport } from "next"
 import { Inter } from "next/font/google"
+import { headers } from "next/headers"
 import "./globals.css"
 import MetrikaTracker from "@/components/metrika-tracker"
 import SiteShell from "@/components/site-shell"
@@ -88,11 +89,15 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
+  const headersList = await headers()
+  const host = headersList.get("x-forwarded-host") || headersList.get("host") || ""
+  const initialIsCabinet = host.startsWith("my.")
+
   return (
     <html lang="ru">
       <head>
@@ -192,7 +197,7 @@ export default function RootLayout({
       </head>
       <body className={inter.className}>
         <MetrikaTracker />
-        <SiteShell>{children}</SiteShell>
+        <SiteShell initialIsCabinet={initialIsCabinet}>{children}</SiteShell>
 
         {/* Yandex.Metrika counter */}
         <script
