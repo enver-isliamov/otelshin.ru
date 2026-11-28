@@ -92,6 +92,51 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
   const [reviewSent, setReviewSent] = useState(false)
   const [reviewError, setReviewError] = useState("")
+  const [donePlatforms, setDonePlatforms] = useState<{
+    yandex: boolean
+    avito: boolean
+    site: boolean
+  }>({ yandex: false, avito: false, site: false })
+
+  const reviewStorageKey = `my_otelshin_reviews_${client.contract || client.phone || "default"}`
+
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem(reviewStorageKey)
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        setDonePlatforms({
+          yandex: Boolean(parsed.yandex),
+          avito: Boolean(parsed.avito),
+          site: Boolean(parsed.site),
+        })
+        if (parsed.site) setReviewSent(true)
+      }
+    } catch {
+      // ignore
+    }
+  }, [reviewStorageKey])
+
+  const markPlatformDone = async (platform: "yandex" | "avito" | "site") => {
+    const next = { ...donePlatforms, [platform]: true }
+    setDonePlatforms(next)
+    try {
+      localStorage.setItem(reviewStorageKey, JSON.stringify(next))
+    } catch {
+      // ignore
+    }
+    if (platform === "yandex" || platform === "avito") {
+      try {
+        await fetch("/api/my/review", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ platform, action: "marked_done" }),
+        })
+      } catch {
+        // ignore
+      }
+    }
+  }
 
   React.useEffect(() => {
     try {
@@ -182,6 +227,7 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
       } else {
         setReviewSent(true)
         setShowSiteReview(false)
+        markPlatformDone("site")
       }
     } catch {
       setReviewError("Ошибка соединения. Попробуйте позже.")
@@ -638,8 +684,16 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                     <h2 className="font-extrabold text-sm sm:text-base text-white">
                       Привилегированный статус клиента
                     </h2>
-                    <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-300 px-2 py-0.5 rounded-full border border-amber-400/30">
-                      VIP
+                    <span
+                      className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                        donePlatforms.yandex || donePlatforms.avito || donePlatforms.site
+                          ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/30"
+                          : "bg-amber-400/20 text-amber-300 border-amber-400/30"
+                      }`}
+                    >
+                      {donePlatforms.yandex || donePlatforms.avito || donePlatforms.site
+                        ? "✓ VIP Активен"
+                        : "VIP"}
                     </span>
                   </div>
                   <p className="text-xs text-slate-300 mt-1 leading-relaxed">
@@ -651,98 +705,127 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                 </div>
               </div>
 
-              {reviewSent ? (
-                <div className="bg-emerald-500/20 border border-emerald-400/30 rounded-xl p-3 flex items-center gap-2 text-xs text-emerald-200 font-medium">
-                  <Check className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                  <span>Благодарим за отзыв! Приоритетный статус закреплён за вашим договором.</span>
+              {/* 3 площадки с возможностью отметить "Выполнено" */}
+              <div className="space-y-2">
+                {/* Yandex Maps */}
+                <div className="flex items-center gap-2">
+                  <a
+                    href={YANDEX_REVIEW_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
+                  >
+                    <Star className="w-3.5 h-3.5 fill-current" />
+                    <span>Яндекс.Карты</span>
+                    <ExternalLink className="w-3 h-3 opacity-80" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => markPlatformDone("yandex")}
+                    disabled={donePlatforms.yandex}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center gap-1 transition-all flex-shrink-0 ${
+                      donePlatforms.yandex
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 cursor-default"
+                        : "bg-white/10 hover:bg-white/20 text-white border border-white/20 active:scale-95"
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{donePlatforms.yandex ? "Выполнено" : "Отметить"}</span>
+                  </button>
                 </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {/* Yandex Maps */}
-                    <a
-                      href={YANDEX_REVIEW_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
-                    >
-                      <Star className="w-3.5 h-3.5 fill-current" />
-                      <span>Яндекс.Карты</span>
-                      <ExternalLink className="w-3 h-3 opacity-80" />
-                    </a>
 
-                    {/* Avito */}
-                    <a
-                      href={AVITO_REVIEW_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
-                    >
-                      <Star className="w-3.5 h-3.5 fill-current" />
-                      <span>Авито</span>
-                      <ExternalLink className="w-3 h-3 opacity-80" />
-                    </a>
+                {/* Avito */}
+                <div className="flex items-center gap-2">
+                  <a
+                    href={AVITO_REVIEW_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
+                  >
+                    <Star className="w-3.5 h-3.5 fill-current" />
+                    <span>Авито</span>
+                    <ExternalLink className="w-3 h-3 opacity-80" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => markPlatformDone("avito")}
+                    disabled={donePlatforms.avito}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center gap-1 transition-all flex-shrink-0 ${
+                      donePlatforms.avito
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 cursor-default"
+                        : "bg-white/10 hover:bg-white/20 text-white border border-white/20 active:scale-95"
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{donePlatforms.avito ? "Выполнено" : "Отметить"}</span>
+                  </button>
+                </div>
 
-                    {/* On Site */}
-                    <button
-                      type="button"
-                      onClick={() => setShowSiteReview((v) => !v)}
-                      className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
-                    >
-                      <MessageSquarePlus className="w-3.5 h-3.5 text-amber-300" />
-                      <span>На сайте</span>
-                    </button>
+                {/* On Site */}
+                {donePlatforms.site || reviewSent ? (
+                  <div className="w-full py-2.5 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5">
+                    <Check className="w-4 h-4 text-emerald-400" />
+                    <span>Отзыв на сайте отправлен — Выполнено</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowSiteReview((v) => !v)}
+                    className="w-full py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
+                  >
+                    <MessageSquarePlus className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Написать отзыв на сайте</span>
+                  </button>
+                )}
+              </div>
+
+              {showSiteReview && !reviewSent && (
+                <form
+                  onSubmit={handleReviewSubmit}
+                  className="bg-white rounded-xl p-3.5 text-[#1c1e21] space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#1c1e21]">Ваша оценка:</span>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setReviewRating(star)}
+                          className="p-0.5 transition-transform active:scale-90"
+                        >
+                          <Star
+                            className={`w-5 h-5 ${
+                              star <= reviewRating
+                                ? "text-amber-400 fill-amber-400"
+                                : "text-gray-300"
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
-                  {showSiteReview && (
-                    <form
-                      onSubmit={handleReviewSubmit}
-                      className="bg-white rounded-xl p-3.5 text-[#1c1e21] space-y-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#1c1e21]">Ваша оценка:</span>
-                        <div className="flex items-center gap-1">
-                          {[1, 2, 3, 4, 5].map((star) => (
-                            <button
-                              key={star}
-                              type="button"
-                              onClick={() => setReviewRating(star)}
-                              className="p-0.5 transition-transform active:scale-90"
-                            >
-                              <Star
-                                className={`w-5 h-5 ${
-                                  star <= reviewRating
-                                    ? "text-amber-400 fill-amber-400"
-                                    : "text-gray-300"
-                                }`}
-                              />
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                  <textarea
+                    rows={3}
+                    value={reviewText}
+                    onChange={(e) => setReviewText(e.target.value)}
+                    placeholder="Поделитесь, что больше всего понравилось в сервисе..."
+                    className="w-full p-2.5 bg-[#f8fafc] border border-gray-200 focus:border-blue-500 rounded-xl text-sm text-[#1c1e21] focus:outline-none resize-none"
+                  />
 
-                      <textarea
-                        rows={3}
-                        value={reviewText}
-                        onChange={(e) => setReviewText(e.target.value)}
-                        placeholder="Поделитесь, что больше всего понравилось в сервисе..."
-                        className="w-full p-2.5 bg-[#f8fafc] border border-gray-200 focus:border-blue-500 rounded-xl text-sm text-[#1c1e21] focus:outline-none resize-none"
-                      />
-
-                      {reviewError && (
-                        <p className="text-xs text-red-600 font-medium">{reviewError}</p>
-                      )}
-
-                      <button
-                        type="submit"
-                        disabled={reviewSubmitting}
-                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all disabled:opacity-50"
-                      >
-                        {reviewSubmitting ? "Отправляем..." : "Отправить отзыв"}
-                      </button>
-                    </form>
+                  {reviewError && (
+                    <p className="text-xs text-red-600 font-medium">{reviewError}</p>
                   )}
-                </>
+
+                  <button
+                    type="submit"
+                    disabled={reviewSubmitting}
+                    className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all disabled:opacity-50"
+                  >
+                    {reviewSubmitting ? "Отправляем..." : "Отправить отзыв"}
+                  </button>
+                </form>
               )}
             </div>
 

@@ -189,6 +189,49 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: true })
       }
 
+      if (
+        (data.startsWith("approve_review:") || data.startsWith("reject_review:")) &&
+        ADMIN_CHAT_IDS.has(String(chatId))
+      ) {
+        const isApprove = data.startsWith("approve_review:")
+        const reviewId = data.split(":")[1]
+        const newStatus = isApprove ? "approved" : "rejected"
+
+        const existingRes = await supabaseAdminFetch("settings?key=eq.site_reviews&select=value")
+        const existingRows: any[] = existingRes.ok ? await existingRes.json() : []
+        const list: any[] = Array.isArray(existingRows?.[0]?.value) ? existingRows[0].value : []
+
+        const target = list.find((r) => r.id === reviewId)
+        const updatedList = list.map((r) =>
+          r.id === reviewId ? { ...r, status: newStatus } : r
+        )
+
+        await supabaseAdminFetch("settings", {
+          method: "POST",
+          headers: { Prefer: "resolution=merge-duplicates" },
+          body: JSON.stringify({ key: "site_reviews", value: updatedList }),
+        })
+
+        const statusLine = isApprove
+          ? "✅ <b>Опубликовано на сайте otelshin.ru!</b>"
+          : "❌ <b>Отзыв отклонён.</b>"
+
+        const origText = target
+          ? `📝 <b>Отзыв от ${escapeHtml(target.name)}</b> (${target.rating}/5)\n\n<blockquote>${escapeHtml(
+              target.text
+            )}</blockquote>\n\n${statusLine}`
+          : statusLine
+
+        await sendOrEditMessage(
+          chatId,
+          [{ type: "paragraph", text: origText.replace(/<[^>]+>/g, "") }],
+          origText,
+          undefined,
+          messageId
+        )
+        return NextResponse.json({ ok: true })
+      }
+
       return NextResponse.json({ ok: true })
     }
 

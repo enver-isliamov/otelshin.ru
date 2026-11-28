@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { Users, Award, Shield, Clock, Eye, Thermometer } from "lucide-react"
 import AboutCTA from "./AboutCTA"
+import Testimonials from "@/components/testimonials"
 
 export const metadata: Metadata = {
   title: "О компании OtelShin - Хранение шин в Симферополе | 5+ лет опыта, 100+ клиентов",
@@ -172,6 +173,11 @@ export default function AboutPage() {
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Testimonials + Yandex Widget */}
+        <div className="mb-12 rounded-2xl overflow-hidden">
+          <Testimonials />
         </div>
 
         {/* CTA Section */}

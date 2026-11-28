@@ -2,12 +2,27 @@
 
 import { useState, useEffect } from "react"
 import { Star, ChevronLeft, ChevronRight } from "lucide-react"
+import YandexReviewsWidget from "@/components/yandex-reviews-widget"
 
 export default function Testimonials() {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [isAutoPlaying, setIsAutoPlaying] = useState(true)
+  const [approvedReviews, setApprovedReviews] = useState<
+    Array<{ name: string; text: string; rating: number; avatar: string; role: string }>
+  >([])
 
-  const testimonials = [
+  useEffect(() => {
+    fetch("/api/reviews")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.reviews) && d.reviews.length > 0) {
+          setApprovedReviews(d.reviews)
+        }
+      })
+      .catch(() => {})
+  }, [])
+
+  const staticTestimonials = [
     {
       name: "Денис Грошев",
       text: "Чёткий сервис! Нужно было где-то хранить шины после переезда в Симферополь. Нашел это объявление, быстро договорились по условиям. Энвер подъехал по адресу, на месте заключили договор, отдал шины. По окончании срока договора забрал шины в целости и сохранности. Рекомендую!",
@@ -122,6 +137,8 @@ export default function Testimonials() {
    
     
   ]
+
+  const testimonials = [...approvedReviews, ...staticTestimonials]
 
   const nextSlide = () => {
     setCurrentIndex((prevIndex) => (prevIndex + 1) % testimonials.length)
@@ -249,6 +266,9 @@ export default function Testimonials() {
         <div className="md:hidden text-center mt-3">
           <p className="text-xs text-gray-500">Свайпните для просмотра других отзывов</p>
         </div>
+
+        {/* Yandex Maps Reviews Widget */}
+        <YandexReviewsWidget />
       </div>
 
       <style jsx>{`
