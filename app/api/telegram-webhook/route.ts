@@ -61,6 +61,38 @@ export async function POST(request: NextRequest) {
         const expectedPhone: string = authRows?.[0]?.data?.expectedPhone || ""
 
         if (expectedPhone && expectedPhone !== phoneLast10) {
+          // Проверяем, не привязан ли уже этот Telegram Chat ID к договору с expectedPhone
+          const { matchedRows: expectedRows } = await findClientOrdersByPhone(expectedPhone)
+          const isLinkedChat = expectedRows.some(
+            (r) =>
+              String(r.chat_id || "") === String(chatId) ||
+              String(r.data?.["Chat ID"] || "") === String(chatId)
+          )
+
+          if (isLinkedChat) {
+            await supabaseAdminFetch(`bot_sessions?chat_id=eq.${encodeURIComponent(authKey)}`, {
+              method: "PATCH",
+              body: JSON.stringify({
+                state: "verified",
+                data: {
+                  ...(authRows?.[0]?.data || {}),
+                  phoneLast10: expectedPhone,
+                  tgChatId: String(chatId),
+                },
+                updated_at: new Date().toISOString(),
+              }),
+            })
+            await supabaseAdminFetch(`bot_sessions?chat_id=eq.${encodeURIComponent(tgKey)}`, {
+              method: "DELETE",
+            })
+            await sendTelegramMessage(
+              chatId,
+              "✅ Аккаунт подтверждён!\n\nВернитесь в браузер (Safari / Chrome) — личный кабинет my.otelshin.ru уже открыт.",
+              { remove_keyboard: true }
+            )
+            return NextResponse.json({ ok: true })
+          }
+
           await supabaseAdminFetch(`bot_sessions?chat_id=eq.${encodeURIComponent(authKey)}`, {
             method: "PATCH",
             body: JSON.stringify({
@@ -70,14 +102,28 @@ export async function POST(request: NextRequest) {
           })
           await sendTelegramMessage(
             chatId,
-            "❌ Номер вашего Telegram отличается от номера, указанного на сайте. Вернитесь на сайт и попробуйте снова.",
+            "⚠️ Номер вашего Telegram отличается от номера, указанного на сайте.\n\nВернитесь в браузер — там можно войти по 6-значному коду или запросить персональную ссылку в WhatsApp / MAX.",
             { remove_keyboard: true }
           )
           return NextResponse.json({ ok: true })
         }
 
-        // Ищем клиента в таблице clients
-        const { matchedRows } = await findClientOrdersByPhone(phoneLast10)
+        // Ищем клиента в таблице clients по номеру телефона (или по уже привязанному chat_id)
+        let { matchedRows } = await findClientOrdersByPhone(phoneLast10)
+        let resolvedPhoneLast10 = phoneLast10
+
+        if (matchedRows.length === 0) {
+          const byChatRes = await supabaseAdminFetch(
+            `clients?or=(chat_id.eq.${encodeURIComponent(String(chatId))},data->>Chat ID.eq.${encodeURIComponent(String(chatId))})&select=id,phone,chat_id,data`
+          )
+          const byChatRows: any[] = byChatRes.ok ? await byChatRes.json() : []
+          if (byChatRows.length > 0) {
+            matchedRows = byChatRows
+            resolvedPhoneLast10 =
+              normalizePhoneLast10(byChatRows[0].phone || byChatRows[0].data?.["Телефон"] || "") ||
+              phoneLast10
+          }
+        }
 
         if (matchedRows.length === 0) {
           await supabaseAdminFetch(`bot_sessions?chat_id=eq.${encodeURIComponent(authKey)}`, {
@@ -126,7 +172,7 @@ export async function POST(request: NextRequest) {
             state: "verified",
             data: {
               ...(authRows?.[0]?.data || {}),
-              phoneLast10,
+              phoneLast10: resolvedPhoneLast10,
               tgChatId: String(chatId),
             },
             updated_at: new Date().toISOString(),

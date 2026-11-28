@@ -150,8 +150,11 @@ export default function LoginLanding({
             )
           } else if (pollData.status === "mismatch") {
             stopPolling()
+            setMode("code")
             setStatus("error")
-            setError("Номер вашего Telegram не совпадает с номером, указанным на сайте.")
+            setError(
+              "Номер вашего Telegram отличается от указанного. Войдите по 6-значному коду или запросите персональную ссылку в WhatsApp / MAX ниже."
+            )
           } else if (pollData.status === "expired" || pollData.status === "invalid") {
             stopPolling()
             setStatus("error")
