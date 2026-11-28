@@ -10,8 +10,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json()
     const platform = String(body?.platform || "site") // 'site' | 'yandex' | 'avito'
-    const actionType = String(body?.action || "submit") // 'submit' | 'marked_done'
-    const identifier = String(body?.identifier || "").trim().slice(0, 80)
+    const actionType = String(body?.action || "submit") // 'submit' | 'clicked_platform'
     const rating = Math.min(5, Math.max(1, Number(body?.rating || 5)))
     const text = String(body?.text || "").trim().slice(0, 1000)
 
@@ -24,21 +23,8 @@ export async function POST(req: NextRequest) {
     const clientName = activeOrder.name || "Клиент"
     const contract = activeOrder.contract || "—"
 
-    // Mode A: Client submits Yandex or Avito review for verification by nickname/name
-    if (actionType === "marked_done" && (platform === "yandex" || platform === "avito")) {
-      if (identifier.length < 2) {
-        return NextResponse.json(
-          { error: "Укажите ваше имя или ник, под которым опубликован отзыв" },
-          { status: 400 }
-        )
-      }
-
-      const platformLabel = platform === "yandex" ? "Яндекс.Карты" : "Авито"
-      const platformLink =
-        platform === "yandex"
-          ? "https://yandex.ru/maps/org/otelshin/182638846687/reviews/"
-          : "https://www.avito.ru/user/f5333f68f84b96684bfae47e7d8f63e3/profile?src=sharing"
-
+    // Mode A (TRIZ Zero-Click): Client clicked Yandex or Avito review link in LK
+    if (actionType === "clicked_platform" && (platform === "yandex" || platform === "avito")) {
       const currentData =
         activeRow.data && typeof activeRow.data === "object" ? { ...activeRow.data } : {}
       const currentLoyalty =
@@ -46,15 +32,24 @@ export async function POST(req: NextRequest) {
           ? { ...currentData.loyalty }
           : {}
 
-      // Don't overwrite already verified task
+      // Already verified -> nothing to do
       if (currentLoyalty[platform]?.status === "verified") {
         return NextResponse.json({ success: true, loyalty: activeOrder.loyalty })
       }
 
+      // Anti-spam: don't re-notify admin if already clicked within last 12 hours
+      const lastClickedAt = currentLoyalty[platform]?.clickedAt
+        ? new Date(currentLoyalty[platform].clickedAt).getTime()
+        : 0
+      const twelveHoursMs = 12 * 60 * 60 * 1000
+      if (lastClickedAt && Date.now() - lastClickedAt < twelveHoursMs) {
+        return NextResponse.json({ success: true, loyalty: activeOrder.loyalty })
+      }
+
+      const nowIso = new Date().toISOString()
       currentLoyalty[platform] = {
         status: "pending",
-        identifier,
-        submittedAt: new Date().toISOString(),
+        clickedAt: nowIso,
       }
       currentData.loyalty = currentLoyalty
 
@@ -62,8 +57,20 @@ export async function POST(req: NextRequest) {
         method: "PATCH",
         body: JSON.stringify({
           data: currentData,
-          updated_at: new Date().toISOString(),
+          updated_at: nowIso,
         }),
+      })
+
+      const platformLabel = platform === "yandex" ? "Яндекс.Карты" : "Авито"
+      const platformLink =
+        platform === "yandex"
+          ? "https://yandex.ru/maps/org/otelshin/182638846687/reviews/"
+          : "https://www.avito.ru/user/f5333f68f84b96684bfae47e7d8f63e3/profile?src=sharing"
+
+      const mskTime = new Date().toLocaleTimeString("ru-RU", {
+        timeZone: "Europe/Moscow",
+        hour: "2-digit",
+        minute: "2-digit",
       })
 
       const tgToken = process.env.TELEGRAM_BOT_TOKEN
@@ -80,22 +87,23 @@ export async function POST(req: NextRequest) {
               parse_mode: "HTML",
               disable_web_page_preview: true,
               text:
-                `🔍 <b>Проверка отзыва на ${platformLabel}</b>\n\n` +
+                `🕒 <b>В ${mskTime} МСК клиент перешёл оставить отзыв</b>\n\n` +
+                `📍 <b>Площадка:</b> ${platformLabel}\n` +
                 `👤 <b>Клиент:</b> ${esc(clientName)}\n` +
                 `📞 <b>Телефон:</b> +7${session.phoneLast10}\n` +
-                `📄 <b>Договор:</b> ${esc(contract)}\n` +
-                `🏷 <b>Имя/ник в отзыве:</b> <code>${esc(identifier)}</code>\n\n` +
+                `📄 <b>Договор:</b> ${esc(contract)}\n\n` +
+                `<i>Если пришло уведомление о новом отзыве в это время — нажмите «Засчитать»:</i>\n` +
                 `<a href="${platformLink}">Открыть отзывы на ${platformLabel} ↗</a>`,
               reply_markup: {
                 inline_keyboard: [
                   [
                     {
-                      text: "✅ Подтвердить (+100 б.)",
+                      text: "✅ Засчитать (+100 б.)",
                       callback_data: `approve_task:${session.phoneLast10}:${platform}`,
                       style: "success",
                     },
                     {
-                      text: "❌ Отклонить",
+                      text: "❌ Не оставил",
                       callback_data: `reject_task:${session.phoneLast10}:${platform}`,
                       style: "danger",
                     },

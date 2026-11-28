@@ -85,12 +85,8 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
     message: string
   } | null>(null)
 
-  // Loyalty & Review Verification state (from server)
+  // Loyalty & Review state (from server)
   const [loyalty, setLoyalty] = useState(client.loyalty)
-  const [verifyingPlatform, setVerifyingPlatform] = useState<"yandex" | "avito" | null>(null)
-  const [reviewIdentifier, setReviewIdentifier] = useState("")
-  const [verifySubmitting, setVerifySubmitting] = useState(false)
-  const [verifyError, setVerifyError] = useState("")
 
   // Site review state
   const [showSiteReview, setShowSiteReview] = useState(false)
@@ -98,42 +94,27 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
   const [reviewText, setReviewText] = useState("")
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
   const [reviewError, setReviewError] = useState("")
+  const [copiedReviewToast, setCopiedReviewToast] = useState(false)
 
   React.useEffect(() => {
     setLoyalty(client.loyalty)
   }, [client.loyalty])
 
-  const submitPlatformVerification = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!verifyingPlatform) return
-    if (reviewIdentifier.trim().length < 2) {
-      setVerifyError("Укажите ваше имя или ник из отзыва")
-      return
-    }
-    setVerifyError("")
-    setVerifySubmitting(true)
+  const handlePlatformClick = (platform: "yandex" | "avito") => {
     try {
-      const res = await fetch("/api/my/review", {
+      fetch("/api/my/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          platform: verifyingPlatform,
-          action: "marked_done",
-          identifier: reviewIdentifier.trim(),
-        }),
+        body: JSON.stringify({ platform, action: "clicked_platform" }),
+        keepalive: true,
       })
-      const data = await res.json()
-      if (!res.ok || !data.success) {
-        setVerifyError(data.error || "Ошибка отправки на проверку")
-      } else {
-        if (data.loyalty) setLoyalty(data.loyalty)
-        setVerifyingPlatform(null)
-        setReviewIdentifier("")
-      }
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.loyalty) setLoyalty(d.loyalty)
+        })
+        .catch(() => {})
     } catch {
-      setVerifyError("Ошибка соединения")
-    } finally {
-      setVerifySubmitting(false)
+      // ignore
     }
   }
 
@@ -227,6 +208,14 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
       } else {
         if (data.loyalty) setLoyalty(data.loyalty)
         setShowSiteReview(false)
+        // Автоматически копируем текст отзыва в буфер, чтобы клиент мог в 1 клик вставить на Яндекс/Авито
+        try {
+          await navigator.clipboard.writeText(reviewText.trim())
+          setCopiedReviewToast(true)
+          setTimeout(() => setCopiedReviewToast(false), 6000)
+        } catch {
+          // ignore
+        }
         setReviewText("")
       }
     } catch {
@@ -739,120 +728,61 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                   </div>
                 </div>
 
-                {/* Задания на повышение статуса с проверкой */}
+                {/* Задания на повышение статуса (проверка автоматически по времени без ручных отметок) */}
                 <div className="space-y-2 pt-1 border-t border-white/10">
                   <p className="text-[11px] font-semibold text-slate-300">
-                    Задания для повышения статуса (с проверкой модератором):
+                    Задания для повышения статуса (баллы начисляются после публикации):
                   </p>
 
-                  {/* Yandex Maps */}
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={YANDEX_REVIEW_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex-1 py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
-                    >
-                      <Star className="w-3.5 h-3.5 fill-current" />
-                      <span>Яндекс.Карты</span>
-                      <span className="text-[10px] opacity-85">+100 б.</span>
-                      <ExternalLink className="w-3 h-3 opacity-80" />
-                    </a>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {/* Yandex Maps */}
                     {loyalty.tasks.yandex.status === "verified" ? (
-                      <span className="py-2.5 px-3 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-bold flex items-center gap-1 flex-shrink-0">
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Зачтено</span>
-                      </span>
-                    ) : loyalty.tasks.yandex.status === "pending" ? (
-                      <span className="py-2.5 px-3 rounded-xl bg-amber-500/20 text-amber-200 border border-amber-400/30 text-xs font-bold flex-shrink-0">
-                        ⏳ Проверка
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setVerifyingPlatform("yandex")
-                          setVerifyError("")
-                        }}
-                        className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-bold active:scale-95 transition-all flex-shrink-0"
-                      >
-                        Я оставил(а)
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Avito */}
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={AVITO_REVIEW_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
-                    >
-                      <Star className="w-3.5 h-3.5 fill-current" />
-                      <span>Авито</span>
-                      <span className="text-[10px] opacity-85">+100 б.</span>
-                      <ExternalLink className="w-3 h-3 opacity-80" />
-                    </a>
-                    {loyalty.tasks.avito.status === "verified" ? (
-                      <span className="py-2.5 px-3 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-bold flex items-center gap-1 flex-shrink-0">
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Зачтено</span>
-                      </span>
-                    ) : loyalty.tasks.avito.status === "pending" ? (
-                      <span className="py-2.5 px-3 rounded-xl bg-amber-500/20 text-amber-200 border border-amber-400/30 text-xs font-bold flex-shrink-0">
-                        ⏳ Проверка
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setVerifyingPlatform("avito")
-                          setVerifyError("")
-                        }}
-                        className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-bold active:scale-95 transition-all flex-shrink-0"
-                      >
-                        Я оставил(а)
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Verification Form for Yandex / Avito nickname */}
-                  {verifyingPlatform && (
-                    <form
-                      onSubmit={submitPlatformVerification}
-                      className="bg-white rounded-xl p-3.5 text-[#1c1e21] space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold">
-                          Проверка отзыва ({verifyingPlatform === "yandex" ? "Яндекс" : "Авито"})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setVerifyingPlatform(null)}
-                          className="text-xs text-gray-500 hover:text-gray-800"
-                        >
-                          Отмена
-                        </button>
+                      <div className="py-2.5 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5">
+                        <Check className="w-4 h-4 text-emerald-400" />
+                        <span>Яндекс.Карты (+100 б.)</span>
                       </div>
-                      <input
-                        type="text"
-                        value={reviewIdentifier}
-                        onChange={(e) => setReviewIdentifier(e.target.value)}
-                        placeholder="Ваше имя или ник в отзыве (напр. Анна К.)"
-                        className="w-full px-3 py-2 bg-[#f8fafc] border border-gray-200 focus:border-blue-500 rounded-xl text-sm focus:outline-none"
-                      />
-                      {verifyError && (
-                        <p className="text-xs text-red-600 font-medium">{verifyError}</p>
-                      )}
-                      <button
-                        type="submit"
-                        disabled={verifySubmitting}
-                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all disabled:opacity-50"
+                    ) : (
+                      <a
+                        href={YANDEX_REVIEW_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => handlePlatformClick("yandex")}
+                        className="py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
                       >
-                        {verifySubmitting ? "Отправляем..." : "Отправить на проверку"}
-                      </button>
-                    </form>
+                        <Star className="w-3.5 h-3.5 fill-current" />
+                        <span>Яндекс.Карты</span>
+                        <span className="text-[10px] opacity-85">+100 б.</span>
+                        <ExternalLink className="w-3 h-3 opacity-80" />
+                      </a>
+                    )}
+
+                    {/* Avito */}
+                    {loyalty.tasks.avito.status === "verified" ? (
+                      <div className="py-2.5 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5">
+                        <Check className="w-4 h-4 text-emerald-400" />
+                        <span>Авито (+100 б.)</span>
+                      </div>
+                    ) : (
+                      <a
+                        href={AVITO_REVIEW_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => handlePlatformClick("avito")}
+                        className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
+                      >
+                        <Star className="w-3.5 h-3.5 fill-current" />
+                        <span>Авито</span>
+                        <span className="text-[10px] opacity-85">+100 б.</span>
+                        <ExternalLink className="w-3 h-3 opacity-80" />
+                      </a>
+                    )}
+                  </div>
+
+                  {copiedReviewToast && (
+                    <div className="bg-blue-500/20 border border-blue-400/30 rounded-xl p-2.5 text-[11px] text-blue-100 leading-snug">
+                      ✅ Текст вашего отзыва скопирован! Можете просто нажать <b>«Вставить»</b> на
+                      Яндекс.Картах или Авито, чтобы сразу получить +100 баллов.
+                    </div>
                   )}
 
                   {/* On Site */}
