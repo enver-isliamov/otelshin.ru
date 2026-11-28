@@ -18,6 +18,7 @@ export async function GET() {
         rating: Math.min(5, Math.max(1, Number(r.rating || 5))),
         role: String(r.role || "Клиент сервиса"),
         avatar: "/placeholder.svg?height=40&width=40",
+        source: "site",
       }))
 
     return NextResponse.json({ reviews: approved })

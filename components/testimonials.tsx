@@ -4,11 +4,22 @@ import { useState, useEffect } from "react"
 import { Star, ChevronLeft, ChevronRight } from "lucide-react"
 import YandexReviewsWidget from "@/components/yandex-reviews-widget"
 
+function AvitoLogo({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="7.5" cy="7.5" r="5" fill="#965EEB" />
+      <circle cx="17.5" cy="6.5" r="3" fill="#00AAFF" />
+      <circle cx="7" cy="17.5" r="3.5" fill="#04E061" />
+      <circle cx="16.5" cy="16.5" r="5.5" fill="#FF4053" />
+    </svg>
+  )
+}
+
 export default function Testimonials() {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [isAutoPlaying, setIsAutoPlaying] = useState(true)
   const [approvedReviews, setApprovedReviews] = useState<
-    Array<{ name: string; text: string; rating: number; avatar: string; role: string }>
+    Array<{ name: string; text: string; rating: number; avatar: string; role: string; source?: string }>
   >([])
 
   useEffect(() => {
@@ -187,11 +198,30 @@ export default function Testimonials() {
               {testimonials.map((testimonial, index) => (
                 <div key={index} className="w-full flex-shrink-0">
                   <div className="bg-white border border-gray-100 rounded-2xl p-6 md:p-8 mx-2 shadow-lg hover:shadow-xl transition-all duration-300">
-                    {/* Rating stars */}
-                    <div className="flex items-center justify-center mb-4">
-                      {[...Array(testimonial.rating)].map((_, i) => (
-                        <Star key={i} className="w-4 h-4 md:w-5 md:h-5 text-yellow-400 fill-current mr-1" />
-                      ))}
+                    {/* Rating stars + Source badge */}
+                    <div className="flex flex-wrap items-center justify-center gap-2.5 mb-4">
+                      <div className="flex items-center">
+                        {[...Array(testimonial.rating)].map((_, i) => (
+                          <Star key={i} className="w-4 h-4 md:w-5 md:h-5 text-yellow-400 fill-current mr-0.5" />
+                        ))}
+                      </div>
+
+                      {(testimonial as any).source === "site" ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-full">
+                          <span>Клиент ОТЕЛЬШИН</span>
+                        </span>
+                      ) : (
+                        <a
+                          href="https://www.avito.ru/user/f5333f68f84b96684bfae47e7d8f63e3/profile?src=sharing"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 px-2.5 py-0.5 rounded-full transition-colors"
+                          title="Оригинал отзыва в профиле на Авито"
+                        >
+                          <AvitoLogo className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span>Отзыв с Авито</span>
+                        </a>
+                      )}
                     </div>
 
                     {/* Quote */}
