@@ -17,6 +17,16 @@ import {
   Sun,
   CircleDot,
   Wallet,
+  Circle,
+  Truck,
+  Wrench,
+  RefreshCw,
+  Star,
+  Gift,
+  ExternalLink,
+  MessageSquarePlus,
+  Check,
+  X,
 } from "lucide-react"
 import type { PublicClientCard, PublicHistoryItem } from "@/lib/my-cabinet"
 import { parseDateFlexible } from "@/lib/my-cabinet"
@@ -29,27 +39,60 @@ interface ClientDashboardProps {
   onLogout: () => void
 }
 
+const YANDEX_REVIEW_URL = "https://yandex.ru/maps/org/otelshin/182638846687/reviews/"
+const AVITO_REVIEW_URL =
+  "https://www.avito.ru/user/f5333f68f84b96684bfae47e7d8f63e3/profile?src=sharing"
+
 function getStatusBadge(status: string) {
   const s = (status || "").toLowerCase()
   if (s.includes("склад") || s.includes("актив")) {
-    return "bg-emerald-100 text-emerald-800 border-emerald-200"
+    return {
+      classes: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      dot: "bg-emerald-500",
+    }
   }
   if (s.includes("ожида") || s.includes("обработ")) {
-    return "bg-amber-100 text-amber-800 border-amber-200"
+    return {
+      classes: "bg-amber-50 text-amber-700 border-amber-200",
+      dot: "bg-amber-500",
+    }
   }
   if (s.includes("просроч")) {
-    return "bg-red-100 text-red-800 border-red-200"
+    return {
+      classes: "bg-red-50 text-red-700 border-red-200",
+      dot: "bg-red-500",
+    }
   }
   if (s.includes("заверш") || s.includes("выдан") || s.includes("архив")) {
-    return "bg-gray-100 text-gray-700 border-gray-200"
+    return {
+      classes: "bg-gray-100 text-gray-700 border-gray-200",
+      dot: "bg-gray-500",
+    }
   }
-  return "bg-blue-100 text-blue-800 border-blue-200"
+  return {
+    classes: "bg-blue-50 text-blue-700 border-blue-200",
+    dot: "bg-blue-500",
+  }
 }
 
 export default function ClientDashboard({ client, history, onLogout }: ClientDashboardProps) {
   const [showHistory, setShowHistory] = useState(false)
   const [showSupport, setShowSupport] = useState(false)
   const [isInAppBrowser, setIsInAppBrowser] = useState(false)
+
+  // Quick action modal
+  const [quickAction, setQuickAction] = useState<{
+    title: string
+    message: string
+  } | null>(null)
+
+  // Review state
+  const [showSiteReview, setShowSiteReview] = useState(false)
+  const [reviewRating, setReviewRating] = useState(5)
+  const [reviewText, setReviewText] = useState("")
+  const [reviewSubmitting, setReviewSubmitting] = useState(false)
+  const [reviewSent, setReviewSent] = useState(false)
+  const [reviewError, setReviewError] = useState("")
 
   React.useEffect(() => {
     try {
@@ -62,7 +105,6 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
     }
   }, [])
 
-  // Парсинг DOT-кодов
   const dotItems = useMemo(() => {
     if (!client.dotCode) return []
     return client.dotCode
@@ -71,7 +113,6 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
       .filter(Boolean)
   }, [client.dotCode])
 
-  // Прогресс срока хранения
   const timeline = useMemo(() => {
     const start = parseDateFlexible(client.startDate)
     const end = parseDateFlexible(client.endDate)
@@ -91,16 +132,18 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
   const debtNum = Number(client.debt) || 0
   const priceNum = Number(client.pricePerMonth) || 0
   const totalNum = Number(client.totalAmount) || 0
+  const statusStyle = getStatusBadge(client.status)
 
   const handleInvite = async () => {
     const shareUrl = "https://www.otelshin.ru"
-    const text = "Рекомендую Отель Шин в Симферополе! Удобное сезонное хранение шин с бесплатным вывозом от дома."
+    const text =
+      "Рекомендую ОТЕЛЬШИН в Симферополе! Удобное сезонное хранение шин с бесплатным вывозом от дома."
     if (navigator.share) {
       try {
-        await navigator.share({ title: "Отель Шин", text, url: shareUrl })
+        await navigator.share({ title: "ОТЕЛЬШИН", text, url: shareUrl })
         return
       } catch {
-        // Fallback to Telegram share
+        // Fallback
       }
     }
     window.open(
@@ -109,18 +152,78 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
     )
   }
 
-  const supportMessage = `Здравствуйте! Пишу из Личного кабинета (${client.name}${
-    client.contract ? `, договор №${client.contract}` : ""
-  }).`
+  const handleReviewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (reviewText.trim().length < 5) {
+      setReviewError("Напишите хотя бы пару слов в отзыве")
+      return
+    }
+    setReviewError("")
+    setReviewSubmitting(true)
+
+    try {
+      const res = await fetch("/api/my/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating: reviewRating, text: reviewText }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        setReviewError(data.error || "Не удалось отправить отзыв")
+      } else {
+        setReviewSent(true)
+        setShowSiteReview(false)
+      }
+    } catch {
+      setReviewError("Ошибка соединения. Попробуйте позже.")
+    } finally {
+      setReviewSubmitting(false)
+    }
+  }
+
+  const contractSuffix = client.contract ? ` (договор №${client.contract})` : ""
+  const supportMessage = `Здравствуйте! Пишу из Личного кабинета (${client.name}${contractSuffix}).`
 
   return (
-    <div className="min-h-screen bg-[#f0f2f5] text-[#1c1e21] py-4 px-4 pb-10">
-      <div className="w-full max-w-2xl mx-auto space-y-4 sm:space-y-5">
-        {/* In-App Browser (WebView) Hint */}
+    <div className="min-h-screen bg-[#f0f2f5] text-[#1c1e21] pb-10">
+      {/* Branded Top App Bar */}
+      <div className="bg-white/95 backdrop-blur-md border-b border-gray-200/70 sticky top-0 z-30">
+        <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+          <a
+            href="https://www.otelshin.ru"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center space-x-2"
+          >
+            <div className="w-8 h-8 bg-gradient-to-br from-blue-600 to-blue-700 rounded-lg flex items-center justify-center shadow-sm transform rotate-12">
+              <div className="w-6 h-6 bg-white rounded-md flex items-center justify-center transform -rotate-12">
+                <Circle className="w-3.5 h-3.5 text-blue-600" />
+              </div>
+            </div>
+            <span className="text-base font-black tracking-tight">
+              <span className="bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+                ОТЕЛЬ
+              </span>
+              <span className="text-gray-900">ШИН</span>
+            </span>
+          </a>
+
+          <button
+            onClick={onLogout}
+            className="bg-gray-50 hover:bg-gray-100 active:scale-95 border border-gray-200 px-3 py-1.5 rounded-xl text-xs text-[#606770] hover:text-[#1c1e21] font-medium flex items-center gap-1.5 transition-all"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Выйти</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="w-full max-w-2xl mx-auto px-4 pt-4 space-y-4 sm:space-y-5">
+        {/* In-App Browser Hint */}
         {isInAppBrowser && (
           <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-900 leading-snug">
             <b>Совет:</b> Вы открыли кабинет внутри мессенджера. Нажмите <b>⋮</b> или <b>🧭</b> в
-            углу экрана → <b>«Открыть в браузере»</b>, чтобы Safari/Chrome запомнил ваш вход.
+            углу экрана → <b>«Открыть в браузере»</b>, чтобы Safari/Chrome запомнил вход.
           </div>
         )}
 
@@ -128,63 +231,156 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
         {showHistory && (
           <button
             onClick={() => setShowHistory(false)}
-            className="flex items-center text-[#007bff] font-semibold text-sm hover:opacity-80 transition-opacity"
+            className="flex items-center text-blue-600 font-semibold text-sm hover:opacity-80 transition-opacity"
           >
             <ChevronLeft className="w-5 h-5 mr-0.5" />
             Назад к заказу
           </button>
         )}
 
-        {/* Top Header: Client Name + Logout */}
-        <div className="flex justify-between items-start gap-3">
-          <div className="flex-1 min-w-0">
-            <p className="text-xs font-medium text-[#606770] mb-0.5">Личный кабинет</p>
-            <h1 className="text-2xl font-bold text-[#1c1e21] break-words leading-tight">
-              {client.name}
-            </h1>
-          </div>
-          <button
-            onClick={onLogout}
-            className="flex-shrink-0 bg-white hover:bg-gray-50 active:scale-95 border border-gray-200 px-3 py-1.5 rounded-xl text-xs text-[#606770] hover:text-[#1c1e21] font-medium flex items-center gap-1.5 transition-all shadow-sm"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Выйти</span>
-          </button>
-        </div>
-
-        {/* Client Profile Card (Phone + Plate without flag + Address) */}
+        {/* Hero Client Card */}
         {!showHistory && (
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-200/70 flex flex-col gap-3">
-            <div className="flex flex-wrap justify-between items-center gap-3">
-              {client.phone ? (
-                <a
-                  href={`tel:${client.phone.startsWith("+") ? client.phone : `+${client.phone.replace(/\D/g, "")}`}`}
-                  className="flex items-center gap-2.5 text-[#1c1e21] hover:text-[#007bff] transition-colors group"
-                >
-                  <div className="p-2 bg-blue-50 rounded-full text-[#007bff] group-hover:scale-105 transition-transform">
-                    <Phone className="w-4 h-4" />
-                  </div>
-                  <span className="font-bold text-base sm:text-lg leading-none">
-                    {client.phone.startsWith("+") ? client.phone : `+${client.phone}`}
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-200/70 p-4 sm:p-5 space-y-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  <span
+                    className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusStyle.classes}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`} />
+                    {client.status}
                   </span>
-                </a>
-              ) : (
-                <div />
-              )}
+                  {client.contract && (
+                    <span className="text-[11px] font-medium text-[#606770] flex items-center gap-1">
+                      <FileText className="w-3 h-3 text-blue-600" />№ {client.contract}
+                    </span>
+                  )}
+                </div>
+                <h1 className="text-xl sm:text-2xl font-extrabold text-[#1c1e21] break-words leading-tight">
+                  {client.name}
+                </h1>
+              </div>
 
-              {client.carNumber && <LicensePlateWidget value={client.carNumber} />}
+              {client.carNumber && (
+                <div className="pt-0.5">
+                  <LicensePlateWidget value={client.carNumber} />
+                </div>
+              )}
             </div>
 
-            {client.address && (
-              <div className="flex items-start gap-2 pt-2.5 border-t border-gray-100 text-[#606770] text-sm">
-                <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0 opacity-75" />
-                <span className="leading-snug">{client.address}</span>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-gray-100 text-xs sm:text-sm">
+              {client.phone && (
+                <a
+                  href={`tel:${
+                    client.phone.startsWith("+")
+                      ? client.phone
+                      : `+${client.phone.replace(/\D/g, "")}`
+                  }`}
+                  className="inline-flex items-center gap-2 font-semibold text-[#1c1e21] hover:text-blue-600 transition-colors"
+                >
+                  <Phone className="w-3.5 h-3.5 text-blue-600" />
+                  <span>{client.phone.startsWith("+") ? client.phone : `+${client.phone}`}</span>
+                </a>
+              )}
+
+              {client.address && (
+                <div className="flex items-center gap-1.5 text-[#606770] text-xs">
+                  <MapPin className="w-3.5 h-3.5 flex-shrink-0 opacity-75" />
+                  <span className="leading-snug">{client.address}</span>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
-        {/* Main Content: Either History or Active Order Card */}
+        {/* Quick Actions Strip */}
+        {!showHistory && (
+          <div className="grid grid-cols-3 gap-2.5">
+            <button
+              onClick={() =>
+                setQuickAction({
+                  title: "Заказать выдачу шин",
+                  message: `Здравствуйте! Хочу забрать шины со склада${contractSuffix}. Подскажите, когда удобно?`,
+                })
+              }
+              className="bg-white hover:bg-blue-50/70 active:scale-[0.97] border border-gray-200/80 rounded-2xl p-3 flex flex-col items-center text-center gap-1.5 shadow-sm transition-all"
+            >
+              <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <Truck className="w-4 h-4" />
+              </div>
+              <span className="text-[11px] font-bold text-[#1c1e21] leading-tight">
+                Забрать шины
+              </span>
+            </button>
+
+            <button
+              onClick={() =>
+                setQuickAction({
+                  title: "Доставка в шиномонтаж",
+                  message: `Здравствуйте! Хочу заказать доставку колёс к боксу шиномонтажа${contractSuffix}.`,
+                })
+              }
+              className="bg-white hover:bg-emerald-50/70 active:scale-[0.97] border border-gray-200/80 rounded-2xl p-3 flex flex-col items-center text-center gap-1.5 shadow-sm transition-all"
+            >
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <Wrench className="w-4 h-4" />
+              </div>
+              <span className="text-[11px] font-bold text-[#1c1e21] leading-tight">
+                На переобувку
+              </span>
+            </button>
+
+            <button
+              onClick={() =>
+                setQuickAction({
+                  title: "Продлить хранение",
+                  message: `Здравствуйте! Хочу продлить срок хранения шин${contractSuffix}.`,
+                })
+              }
+              className="bg-white hover:bg-purple-50/70 active:scale-[0.97] border border-gray-200/80 rounded-2xl p-3 flex flex-col items-center text-center gap-1.5 shadow-sm transition-all"
+            >
+              <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                <RefreshCw className="w-4 h-4" />
+              </div>
+              <span className="text-[11px] font-bold text-[#1c1e21] leading-tight">
+                Продлить срок
+              </span>
+            </button>
+          </div>
+        )}
+
+        {/* Quick Action Modal */}
+        {quickAction && (
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={() => setQuickAction(null)}
+          >
+            <div
+              className="bg-white w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl p-5 pb-7 shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-base text-[#1c1e21]">{quickAction.title}</h3>
+                <button
+                  onClick={() => setQuickAction(null)}
+                  className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:text-gray-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-[#606770] leading-relaxed">
+                Выберите мессенджер или позвоните — сообщение уже подготовлено с данными вашего
+                договора:
+              </p>
+              <MessengerButtonsCompact
+                message={quickAction.message}
+                location="my_cabinet_quick_action"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Main Content: Either History or Active Order */}
         {showHistory ? (
           <div className="space-y-3">
             <h2 className="text-lg font-bold text-[#1c1e21] px-1">История заказов</h2>
@@ -197,302 +393,399 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                 </p>
               </div>
             ) : (
-              history.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="bg-white rounded-2xl p-4 shadow-sm border border-gray-200/70 space-y-2"
-                >
-                  <div className="flex justify-between items-start gap-2">
-                    <span className="text-sm font-bold text-[#1c1e21]">{item.service}</span>
-                    <span
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${getStatusBadge(
-                        item.status
-                      )}`}
-                    >
-                      {item.status}
-                    </span>
+              history.map((item, idx) => {
+                const st = getStatusBadge(item.status)
+                return (
+                  <div
+                    key={idx}
+                    className="bg-white rounded-2xl p-4 shadow-sm border border-gray-200/70 space-y-2"
+                  >
+                    <div className="flex justify-between items-start gap-2">
+                      <span className="text-sm font-bold text-[#1c1e21]">{item.service}</span>
+                      <span
+                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${st.classes}`}
+                      >
+                        {item.status}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap justify-between items-center text-xs text-[#606770] pt-1.5 border-t border-gray-100 gap-2">
+                      <span>Дата: {item.date}</span>
+                      {item.contract && <span>Договор: №{item.contract}</span>}
+                      {item.amount && Number(item.amount) > 0 && (
+                        <span className="font-semibold text-[#1c1e21]">{item.amount} ₽</span>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap justify-between items-center text-xs text-[#606770] pt-1 border-t border-gray-100 gap-2">
-                    <span>Дата: {item.date}</span>
-                    {item.contract && <span>Договор: №{item.contract}</span>}
-                    {item.amount && Number(item.amount) > 0 && (
-                      <span className="font-semibold text-[#1c1e21]">{item.amount} ₽</span>
-                    )}
-                  </div>
-                </div>
-              ))
+                )
+              })
             )}
           </div>
         ) : (
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-200/70 p-4 sm:p-6 space-y-6">
-            {/* Status & Contract Row */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-gray-100">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#606770]">
-                  Статус:
-                </span>
-                <span
-                  className={`text-xs font-semibold px-2.5 py-1 rounded-lg border ${getStatusBadge(
-                    client.status
-                  )}`}
-                >
-                  {client.status}
-                </span>
-              </div>
-              {client.contract && (
-                <div className="flex items-center gap-1.5 text-xs font-medium text-[#606770]">
-                  <FileText className="w-3.5 h-3.5 text-[#007bff]" />
-                  <span>Договор № {client.contract}</span>
-                </div>
-              )}
-            </div>
+          <>
+            {/* Tires & Storage Details Card */}
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-200/70 p-4 sm:p-5 space-y-5">
+              {/* Tire Details */}
+              {(client.brandModel || client.tireSize || client.tireCount || client.season) && (
+                <div>
+                  <div className="flex items-center mb-2.5">
+                    <CircleDot className="w-4 h-4 text-blue-600 mr-2" />
+                    <h2 className="text-xs font-bold text-[#606770] uppercase tracking-wider">
+                      Ваши колёса на хранении
+                    </h2>
+                  </div>
 
-            {/* Section 1: Tire Details */}
-            {(client.brandModel || client.tireSize || client.tireCount || client.season) && (
-              <div>
-                <div className="flex items-center mb-3">
-                  <CircleDot className="w-4 h-4 text-[#007bff] mr-2" />
-                  <h3 className="text-xs font-bold text-[#606770] uppercase tracking-wider">
-                    Шины и колёса на хранении
-                  </h3>
-                </div>
-
-                <div className="bg-[#f8fafc] rounded-xl p-4 border border-gray-100 space-y-3">
-                  <div className="flex flex-wrap justify-between items-start gap-2">
-                    <div>
-                      <div className="text-base sm:text-lg font-bold text-[#1c1e21]">
-                        {client.brandModel || "Комплект шин"}
+                  <div className="bg-[#f8fafc] rounded-xl p-4 border border-gray-100 space-y-3">
+                    <div className="flex flex-wrap justify-between items-start gap-2">
+                      <div>
+                        <div className="text-base sm:text-lg font-bold text-[#1c1e21]">
+                          {client.brandModel || "Комплект шин"}
+                        </div>
+                        {client.tireSize && (
+                          <div className="text-sm font-bold text-blue-600 mt-0.5">
+                            {client.tireSize}
+                          </div>
+                        )}
                       </div>
-                      {client.tireSize && (
-                        <div className="text-sm font-semibold text-[#007bff] mt-0.5">
-                          {client.tireSize}
+
+                      {client.season && (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-[#1c1e21] shadow-xs">
+                          {client.season.toLowerCase().includes("зим") ? (
+                            <Snowflake className="w-3.5 h-3.5 text-sky-500" />
+                          ) : (
+                            <Sun className="w-3.5 h-3.5 text-amber-500" />
+                          )}
+                          {client.season}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-gray-200/70 text-xs">
+                      {client.tireCount && (
+                        <div>
+                          <span className="text-[#606770] block">Количество</span>
+                          <span className="font-bold text-[#1c1e21] text-sm">
+                            {client.tireCount} шт.
+                          </span>
+                        </div>
+                      )}
+                      {client.hasRims && (
+                        <div>
+                          <span className="text-[#606770] block">Наличие дисков</span>
+                          <span className="font-bold text-[#1c1e21] text-sm">{client.hasRims}</span>
                         </div>
                       )}
                     </div>
 
-                    {client.season && (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-[#1c1e21] shadow-sm">
-                        {client.season.toLowerCase().includes("зим") ? (
-                          <Snowflake className="w-3.5 h-3.5 text-sky-500" />
-                        ) : (
-                          <Sun className="w-3.5 h-3.5 text-amber-500" />
-                        )}
-                        {client.season}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-gray-200/70 text-xs">
-                    {client.tireCount && (
-                      <div>
-                        <span className="text-[#606770] block">Количество</span>
-                        <span className="font-bold text-[#1c1e21] text-sm">
-                          {client.tireCount} шт.
+                    {dotItems.length > 0 && (
+                      <div className="pt-2.5 border-t border-gray-200/70">
+                        <span className="text-[11px] text-[#606770] block mb-1.5">
+                          DOT-код (неделя и год выпуска):
                         </span>
-                      </div>
-                    )}
-                    {client.hasRims && (
-                      <div>
-                        <span className="text-[#606770] block">Наличие дисков</span>
-                        <span className="font-bold text-[#1c1e21] text-sm">{client.hasRims}</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {dotItems.map((dot, idx) => (
+                            <span
+                              key={idx}
+                              className="text-[11px] font-mono font-semibold bg-white border border-gray-200 px-2 py-0.5 rounded-md text-[#1c1e21]"
+                            >
+                              {dot}
+                            </span>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>
+                </div>
+              )}
 
-                  {dotItems.length > 0 && (
-                    <div className="pt-2 border-t border-gray-200/70">
-                      <span className="text-[11px] text-[#606770] block mb-1.5">
-                        DOT-код (неделя и год выпуска):
+              {/* Storage Dates & Progress */}
+              {(client.startDate || client.endDate || client.durationMonths) && (
+                <div>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <div className="flex items-center">
+                      <Calendar className="w-4 h-4 text-blue-600 mr-2" />
+                      <h2 className="text-xs font-bold text-[#606770] uppercase tracking-wider">
+                        Срок хранения
+                      </h2>
+                    </div>
+                    {timeline && (
+                      <span
+                        className={`text-xs font-bold ${
+                          timeline.daysLeft <= 14 ? "text-amber-600" : "text-blue-600"
+                        }`}
+                      >
+                        {timeline.daysLeft > 0
+                          ? `Осталось ${timeline.daysLeft} дн.`
+                          : "Пора переобуваться"}
                       </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {dotItems.map((dot, idx) => (
-                          <span
-                            key={idx}
-                            className="text-[11px] font-mono font-semibold bg-white border border-gray-200 px-2 py-0.5 rounded-md text-[#1c1e21]"
-                          >
-                            {dot}
-                          </span>
-                        ))}
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-center bg-[#f8fafc] p-3 rounded-xl border border-gray-100">
+                    <div>
+                      <span className="text-[11px] text-[#606770] block">Начало</span>
+                      <span className="text-xs sm:text-sm font-bold text-[#1c1e21]">
+                        {client.startDate || "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-[#606770] block">Срок</span>
+                      <span className="text-xs sm:text-sm font-bold text-[#1c1e21]">
+                        {client.durationMonths ? `${client.durationMonths} мес.` : "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-[#606770] block">Окончание</span>
+                      <span className="text-xs sm:text-sm font-bold text-[#1c1e21]">
+                        {client.endDate || "—"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {timeline && (
+                    <div className="mt-2.5">
+                      <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-blue-600 to-purple-600 rounded-full transition-all duration-500"
+                          style={{ width: `${timeline.percent}%` }}
+                        />
                       </div>
                     </div>
                   )}
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Section 2: Dates & Progress */}
-            {(client.startDate || client.endDate || client.durationMonths) && (
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center">
-                    <Calendar className="w-4 h-4 text-[#007bff] mr-2" />
-                    <h3 className="text-xs font-bold text-[#606770] uppercase tracking-wider">
-                      Срок хранения
-                    </h3>
-                  </div>
-                  {timeline && (
-                    <span className="text-xs font-semibold text-[#007bff]">
-                      {timeline.daysLeft > 0
-                        ? `Осталось ${timeline.daysLeft} дн.`
-                        : "Срок хранения подошёл"}
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 text-center bg-[#f8fafc] p-3 rounded-xl border border-gray-100">
-                  <div>
-                    <span className="text-[11px] text-[#606770] block">Начало</span>
-                    <span className="text-xs sm:text-sm font-bold text-[#1c1e21]">
-                      {client.startDate || "—"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-[#606770] block">Срок</span>
-                    <span className="text-xs sm:text-sm font-bold text-[#1c1e21]">
-                      {client.durationMonths ? `${client.durationMonths} мес.` : "—"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-[#606770] block">Окончание</span>
-                    <span className="text-xs sm:text-sm font-bold text-[#1c1e21]">
-                      {client.endDate || "—"}
-                    </span>
-                  </div>
-                </div>
-
-                {timeline && (
-                  <div className="mt-2.5">
-                    <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-[#007bff] rounded-full transition-all duration-500"
-                        style={{ width: `${timeline.percent}%` }}
-                      />
+              {/* Warehouse & Finance */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+                {(client.warehouse || client.cell) && (
+                  <div className="bg-[#f8fafc] p-3.5 rounded-xl border border-gray-100">
+                    <div className="flex items-center mb-2">
+                      <Warehouse className="w-4 h-4 text-blue-600 mr-1.5" />
+                      <span className="text-xs font-bold text-[#606770] uppercase tracking-wider">
+                        Размещение
+                      </span>
+                    </div>
+                    <div className="space-y-1 text-sm">
+                      {client.warehouse && (
+                        <div className="flex justify-between">
+                          <span className="text-[#606770] text-xs">Склад:</span>
+                          <span className="font-semibold text-[#1c1e21]">{client.warehouse}</span>
+                        </div>
+                      )}
+                      {client.cell && (
+                        <div className="flex justify-between">
+                          <span className="text-[#606770] text-xs">Ячейка:</span>
+                          <span className="font-semibold text-[#1c1e21]">{client.cell}</span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
-              </div>
-            )}
 
-            {/* Section 3: Warehouse & Finance */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-gray-100">
-              {/* Warehouse */}
-              {(client.warehouse || client.cell) && (
                 <div className="bg-[#f8fafc] p-3.5 rounded-xl border border-gray-100">
                   <div className="flex items-center mb-2">
-                    <Warehouse className="w-4 h-4 text-[#007bff] mr-1.5" />
+                    <Wallet className="w-4 h-4 text-blue-600 mr-1.5" />
                     <span className="text-xs font-bold text-[#606770] uppercase tracking-wider">
-                      Размещение
+                      Финансы
                     </span>
                   </div>
                   <div className="space-y-1 text-sm">
-                    {client.warehouse && (
+                    {priceNum > 0 && (
                       <div className="flex justify-between">
-                        <span className="text-[#606770] text-xs">Склад:</span>
-                        <span className="font-semibold text-[#1c1e21]">{client.warehouse}</span>
+                        <span className="text-[#606770] text-xs">В месяц:</span>
+                        <span className="font-semibold text-[#1c1e21]">{priceNum} ₽</span>
                       </div>
                     )}
-                    {client.cell && (
+                    {totalNum > 0 && (
                       <div className="flex justify-between">
-                        <span className="text-[#606770] text-xs">Ячейка:</span>
-                        <span className="font-semibold text-[#1c1e21]">{client.cell}</span>
+                        <span className="text-[#606770] text-xs">Итого:</span>
+                        <span className="font-semibold text-[#1c1e21]">{totalNum} ₽</span>
                       </div>
                     )}
-                  </div>
-                </div>
-              )}
-
-              {/* Finance */}
-              <div className="bg-[#f8fafc] p-3.5 rounded-xl border border-gray-100">
-                <div className="flex items-center mb-2">
-                  <Wallet className="w-4 h-4 text-[#007bff] mr-1.5" />
-                  <span className="text-xs font-bold text-[#606770] uppercase tracking-wider">
-                    Финансы
-                  </span>
-                </div>
-                <div className="space-y-1 text-sm">
-                  {priceNum > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-[#606770] text-xs">В месяц:</span>
-                      <span className="font-semibold text-[#1c1e21]">{priceNum} ₽</span>
+                    <div className="flex justify-between items-center">
+                      <span className="text-[#606770] text-xs">Статус оплаты:</span>
+                      {debtNum > 0 ? (
+                        <span className="font-bold text-red-600">Долг {debtNum} ₽</span>
+                      ) : (
+                        <span className="font-semibold text-emerald-600 text-xs">Оплачено</span>
+                      )}
                     </div>
-                  )}
-                  {totalNum > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-[#606770] text-xs">Итого:</span>
-                      <span className="font-semibold text-[#1c1e21]">{totalNum} ₽</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-center">
-                    <span className="text-[#606770] text-xs">Баланс / Долг:</span>
-                    {debtNum > 0 ? (
-                      <span className="font-bold text-red-600">{debtNum} ₽</span>
-                    ) : (
-                      <span className="font-semibold text-emerald-600 text-xs">Оплачено</span>
-                    )}
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
 
-        {/* Footer Actions (History + Invite + Support) */}
-        {!showHistory && (
-          <div className="space-y-3 pt-1">
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                onClick={() => setShowHistory(true)}
-                className="bg-white p-3.5 rounded-2xl shadow-sm border border-gray-200/70 flex flex-col items-center justify-center gap-2 active:scale-[0.97] transition-all hover:bg-gray-50"
-              >
-                <div className="p-2 rounded-full bg-purple-50 text-purple-600">
-                  <Clock className="w-5 h-5" />
+            {/* Review & Bonus Card (Yandex, Avito, Site) */}
+            <div className="bg-gradient-to-br from-amber-50 via-white to-orange-50/70 rounded-2xl shadow-sm border border-amber-200/80 p-4 sm:p-5 space-y-3.5">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center flex-shrink-0">
+                  <Gift className="w-5 h-5" />
                 </div>
-                <span className="font-semibold text-xs text-[#1c1e21]">История</span>
-              </button>
-
-              <button
-                onClick={handleInvite}
-                className="bg-white p-3.5 rounded-2xl shadow-sm border border-gray-200/70 flex flex-col items-center justify-center gap-2 active:scale-[0.97] transition-all hover:bg-gray-50"
-              >
-                <div className="p-2 rounded-full bg-emerald-50 text-emerald-600">
-                  <Share2 className="w-5 h-5" />
-                </div>
-                <span className="font-semibold text-xs text-[#1c1e21]">Пригласить</span>
-              </button>
-            </div>
-
-            {/* Care Service */}
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-200/70 overflow-hidden">
-              <button
-                onClick={() => setShowSupport((v) => !v)}
-                className="w-full p-3.5 flex items-center gap-3.5 active:scale-[0.99] transition-transform hover:bg-gray-50"
-              >
-                <div className="p-2.5 bg-blue-50 text-[#007bff] rounded-full flex-shrink-0">
-                  <Headphones className="w-5 h-5" />
-                </div>
-                <div className="flex flex-col items-start text-left flex-1 min-w-0">
-                  <span className="font-bold text-[#1c1e21] text-sm">Служба заботы</span>
-                  <span className="text-xs text-[#606770] truncate w-full">
-                    Запись на выдачу, переобувку или вопрос менеджеру
-                  </span>
-                </div>
-                <ChevronRight
-                  className={`w-5 h-5 text-gray-400 transition-transform ${
-                    showSupport ? "rotate-90" : ""
-                  }`}
-                />
-              </button>
-
-              {showSupport && (
-                <div className="px-4 pb-4 pt-2 border-t border-gray-100">
-                  <p className="text-xs text-[#606770] mb-2.5 text-center">
-                    Выберите удобный способ связи:
+                <div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h2 className="font-extrabold text-sm sm:text-base text-[#1c1e21]">
+                      Бонус 100 ₽ за ваш отзыв
+                    </h2>
+                    <span className="text-amber-500 text-xs font-bold">★★★★★</span>
+                  </div>
+                  <p className="text-xs text-[#606770] mt-0.5 leading-relaxed">
+                    Поделитесь впечатлением о сервисе — подарим скидку 100 ₽ при продлении или на
+                    детейлинг-мойку колёс!
                   </p>
-                  <MessengerButtonsCompact message={supportMessage} location="my_cabinet_support" />
                 </div>
+              </div>
+
+              {reviewSent ? (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center gap-2 text-xs text-emerald-800 font-medium">
+                  <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  <span>Спасибо за ваш отзыв! Бонус закреплён за вашим номером.</span>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {/* Yandex Maps */}
+                    <a
+                      href={YANDEX_REVIEW_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-[0.98] transition-all"
+                    >
+                      <Star className="w-3.5 h-3.5 fill-current" />
+                      <span>Яндекс.Карты</span>
+                      <ExternalLink className="w-3 h-3 opacity-80" />
+                    </a>
+
+                    {/* Avito */}
+                    <a
+                      href={AVITO_REVIEW_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-[0.98] transition-all"
+                    >
+                      <Star className="w-3.5 h-3.5 fill-current" />
+                      <span>Авито</span>
+                      <ExternalLink className="w-3 h-3 opacity-80" />
+                    </a>
+
+                    {/* On Site */}
+                    <button
+                      type="button"
+                      onClick={() => setShowSiteReview((v) => !v)}
+                      className="py-2.5 px-3 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-[#1c1e21] text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-[0.98] transition-all"
+                    >
+                      <MessageSquarePlus className="w-3.5 h-3.5 text-amber-600" />
+                      <span>На сайте</span>
+                    </button>
+                  </div>
+
+                  {showSiteReview && (
+                    <form
+                      onSubmit={handleReviewSubmit}
+                      className="bg-white rounded-xl p-3.5 border border-amber-200 space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[#1c1e21]">Ваша оценка:</span>
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() => setReviewRating(star)}
+                              className="p-0.5 transition-transform active:scale-90"
+                            >
+                              <Star
+                                className={`w-5 h-5 ${
+                                  star <= reviewRating
+                                    ? "text-amber-400 fill-amber-400"
+                                    : "text-gray-300"
+                                }`}
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <textarea
+                        rows={3}
+                        value={reviewText}
+                        onChange={(e) => setReviewText(e.target.value)}
+                        placeholder="Расскажите, как прошёл забор шин или что больше всего понравилось..."
+                        className="w-full p-2.5 bg-[#f8fafc] border border-gray-200 focus:border-blue-500 rounded-xl text-sm text-[#1c1e21] focus:outline-none resize-none"
+                      />
+
+                      {reviewError && (
+                        <p className="text-xs text-red-600 font-medium">{reviewError}</p>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={reviewSubmitting}
+                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all disabled:opacity-50"
+                      >
+                        {reviewSubmitting ? "Отправляем..." : "Отправить отзыв"}
+                      </button>
+                    </form>
+                  )}
+                </>
               )}
             </div>
-          </div>
+
+            {/* Footer Actions */}
+            <div className="space-y-3 pt-1">
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => setShowHistory(true)}
+                  className="bg-white p-3.5 rounded-2xl shadow-sm border border-gray-200/70 flex flex-col items-center justify-center gap-2 active:scale-[0.97] transition-all hover:bg-gray-50"
+                >
+                  <div className="p-2 rounded-full bg-purple-50 text-purple-600">
+                    <Clock className="w-5 h-5" />
+                  </div>
+                  <span className="font-semibold text-xs text-[#1c1e21]">История заказов</span>
+                </button>
+
+                <button
+                  onClick={handleInvite}
+                  className="bg-white p-3.5 rounded-2xl shadow-sm border border-gray-200/70 flex flex-col items-center justify-center gap-2 active:scale-[0.97] transition-all hover:bg-gray-50"
+                >
+                  <div className="p-2 rounded-full bg-emerald-50 text-emerald-600">
+                    <Share2 className="w-5 h-5" />
+                  </div>
+                  <span className="font-semibold text-xs text-[#1c1e21]">Пригласить друга</span>
+                </button>
+              </div>
+
+              {/* Care Service */}
+              <div className="bg-white rounded-2xl shadow-sm border border-gray-200/70 overflow-hidden">
+                <button
+                  onClick={() => setShowSupport((v) => !v)}
+                  className="w-full p-3.5 flex items-center gap-3.5 active:scale-[0.99] transition-transform hover:bg-gray-50"
+                >
+                  <div className="p-2.5 bg-blue-50 text-blue-600 rounded-full flex-shrink-0">
+                    <Headphones className="w-5 h-5" />
+                  </div>
+                  <div className="flex flex-col items-start text-left flex-1 min-w-0">
+                    <span className="font-bold text-[#1c1e21] text-sm">Служба заботы</span>
+                    <span className="text-xs text-[#606770] truncate w-full">
+                      Ответим на любые вопросы ежедневно с 9:00 до 21:00
+                    </span>
+                  </div>
+                  <ChevronRight
+                    className={`w-5 h-5 text-gray-400 transition-transform ${
+                      showSupport ? "rotate-90" : ""
+                    }`}
+                  />
+                </button>
+
+                {showSupport && (
+                  <div className="px-4 pb-4 pt-2 border-t border-gray-100">
+                    <MessengerButtonsCompact
+                      message={supportMessage}
+                      location="my_cabinet_support"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
         )}
       </div>
     </div>
