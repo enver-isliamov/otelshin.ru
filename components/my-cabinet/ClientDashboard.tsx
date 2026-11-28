@@ -22,7 +22,6 @@ import {
   Wrench,
   RefreshCw,
   Star,
-  Gift,
   ExternalLink,
   MessageSquarePlus,
   Check,
@@ -77,7 +76,7 @@ function getStatusBadge(status: string) {
 
 export default function ClientDashboard({ client, history, onLogout }: ClientDashboardProps) {
   const [showHistory, setShowHistory] = useState(false)
-  const [showSupport, setShowSupport] = useState(false)
+  const [copiedInvite, setCopiedInvite] = useState(false)
   const [isInAppBrowser, setIsInAppBrowser] = useState(false)
 
   // Quick action modal
@@ -133,6 +132,16 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
   const priceNum = Number(client.pricePerMonth) || 0
   const totalNum = Number(client.totalAmount) || 0
   const statusStyle = getStatusBadge(client.status)
+
+  const handleCopyInvite = async () => {
+    try {
+      await navigator.clipboard.writeText("https://www.otelshin.ru")
+      setCopiedInvite(true)
+      setTimeout(() => setCopiedInvite(false), 2500)
+    } catch {
+      // ignore
+    }
+  }
 
   const handleInvite = async () => {
     const shareUrl = "https://www.otelshin.ru"
@@ -238,58 +247,62 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
           </button>
         )}
 
-        {/* Hero Client Card */}
+        {/* Hero Client Card — оптимизировано для мобильных экранов */}
         {!showHistory && (
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-200/70 p-4 sm:p-5 space-y-3.5">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <span
-                    className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusStyle.classes}`}
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-200/70 p-4 sm:p-5 space-y-3">
+            {/* Строка 1: Статус и Номер договора */}
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusStyle.classes}`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`} />
+                {client.status}
+              </span>
+              {client.contract && (
+                <span className="text-xs font-semibold text-[#606770] flex items-center gap-1">
+                  <FileText className="w-3.5 h-3.5 text-blue-600" />
+                  Договор № {client.contract}
+                </span>
+              )}
+            </div>
+
+            {/* Строка 2: Имя клиента во всю ширину */}
+            <h1 className="text-xl sm:text-2xl font-extrabold text-[#1c1e21] break-words leading-snug">
+              {client.name}
+            </h1>
+
+            {/* Строка 3: Телефон и Госномер (без флага) */}
+            {(client.phone || client.carNumber) && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-gray-100">
+                {client.phone ? (
+                  <a
+                    href={`tel:${
+                      client.phone.startsWith("+")
+                        ? client.phone
+                        : `+${client.phone.replace(/\D/g, "")}`
+                    }`}
+                    className="inline-flex items-center gap-2 font-bold text-sm sm:text-base text-[#1c1e21] hover:text-blue-600 transition-colors"
                   >
-                    <span className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`} />
-                    {client.status}
-                  </span>
-                  {client.contract && (
-                    <span className="text-[11px] font-medium text-[#606770] flex items-center gap-1">
-                      <FileText className="w-3 h-3 text-blue-600" />№ {client.contract}
+                    <span className="w-7 h-7 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
+                      <Phone className="w-3.5 h-3.5" />
                     </span>
-                  )}
-                </div>
-                <h1 className="text-xl sm:text-2xl font-extrabold text-[#1c1e21] break-words leading-tight">
-                  {client.name}
-                </h1>
+                    <span>{client.phone.startsWith("+") ? client.phone : `+${client.phone}`}</span>
+                  </a>
+                ) : (
+                  <div />
+                )}
+
+                {client.carNumber && <LicensePlateWidget value={client.carNumber} />}
               </div>
+            )}
 
-              {client.carNumber && (
-                <div className="pt-0.5">
-                  <LicensePlateWidget value={client.carNumber} />
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-gray-100 text-xs sm:text-sm">
-              {client.phone && (
-                <a
-                  href={`tel:${
-                    client.phone.startsWith("+")
-                      ? client.phone
-                      : `+${client.phone.replace(/\D/g, "")}`
-                  }`}
-                  className="inline-flex items-center gap-2 font-semibold text-[#1c1e21] hover:text-blue-600 transition-colors"
-                >
-                  <Phone className="w-3.5 h-3.5 text-blue-600" />
-                  <span>{client.phone.startsWith("+") ? client.phone : `+${client.phone}`}</span>
-                </a>
-              )}
-
-              {client.address && (
-                <div className="flex items-center gap-1.5 text-[#606770] text-xs">
-                  <MapPin className="w-3.5 h-3.5 flex-shrink-0 opacity-75" />
-                  <span className="leading-snug">{client.address}</span>
-                </div>
-              )}
-            </div>
+            {/* Строка 4: Адрес (если указан) */}
+            {client.address && (
+              <div className="flex items-start gap-2 pt-2 border-t border-gray-100 text-[#606770] text-xs sm:text-sm">
+                <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0 text-blue-600/70" />
+                <span className="leading-snug">{client.address}</span>
+              </div>
+            )}
           </div>
         )}
 
@@ -614,30 +627,34 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
               </div>
             </div>
 
-            {/* Review & Bonus Card (Yandex, Avito, Site) */}
-            <div className="bg-gradient-to-br from-amber-50 via-white to-orange-50/70 rounded-2xl shadow-sm border border-amber-200/80 p-4 sm:p-5 space-y-3.5">
+            {/* Review & VIP Privilege Card (Yandex, Avito, Site) */}
+            <div className="bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white rounded-2xl shadow-md p-4 sm:p-5 space-y-3.5">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center flex-shrink-0">
-                  <Gift className="w-5 h-5" />
+                <div className="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-400/30 text-amber-300 flex items-center justify-center flex-shrink-0">
+                  <Star className="w-5 h-5 fill-current" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <h2 className="font-extrabold text-sm sm:text-base text-[#1c1e21]">
-                      Бонус 100 ₽ за ваш отзыв
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="font-extrabold text-sm sm:text-base text-white">
+                      Привилегированный статус клиента
                     </h2>
-                    <span className="text-amber-500 text-xs font-bold">★★★★★</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-300 px-2 py-0.5 rounded-full border border-amber-400/30">
+                      VIP
+                    </span>
                   </div>
-                  <p className="text-xs text-[#606770] mt-0.5 leading-relaxed">
-                    Поделитесь впечатлением о сервисе — подарим скидку 100 ₽ при продлении или на
-                    детейлинг-мойку колёс!
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                    Ваше мнение помогает другим автовладельцам выбрать бережный сервис. За честный
+                    отзыв мы закрепляем за вами{" "}
+                    <b className="text-white">приоритетную выдачу колёс без очереди</b> даже в пик
+                    сезона.
                   </p>
                 </div>
               </div>
 
               {reviewSent ? (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center gap-2 text-xs text-emerald-800 font-medium">
-                  <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                  <span>Спасибо за ваш отзыв! Бонус закреплён за вашим номером.</span>
+                <div className="bg-emerald-500/20 border border-emerald-400/30 rounded-xl p-3 flex items-center gap-2 text-xs text-emerald-200 font-medium">
+                  <Check className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                  <span>Благодарим за отзыв! Приоритетный статус закреплён за вашим договором.</span>
                 </div>
               ) : (
                 <>
@@ -647,7 +664,7 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                       href={YANDEX_REVIEW_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-[0.98] transition-all"
+                      className="py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
                     >
                       <Star className="w-3.5 h-3.5 fill-current" />
                       <span>Яндекс.Карты</span>
@@ -659,7 +676,7 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                       href={AVITO_REVIEW_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-[0.98] transition-all"
+                      className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
                     >
                       <Star className="w-3.5 h-3.5 fill-current" />
                       <span>Авито</span>
@@ -670,9 +687,9 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                     <button
                       type="button"
                       onClick={() => setShowSiteReview((v) => !v)}
-                      className="py-2.5 px-3 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-[#1c1e21] text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-[0.98] transition-all"
+                      className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
                     >
-                      <MessageSquarePlus className="w-3.5 h-3.5 text-amber-600" />
+                      <MessageSquarePlus className="w-3.5 h-3.5 text-amber-300" />
                       <span>На сайте</span>
                     </button>
                   </div>
@@ -680,7 +697,7 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                   {showSiteReview && (
                     <form
                       onSubmit={handleReviewSubmit}
-                      className="bg-white rounded-xl p-3.5 border border-amber-200 space-y-3"
+                      className="bg-white rounded-xl p-3.5 text-[#1c1e21] space-y-3"
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-[#1c1e21]">Ваша оценка:</span>
@@ -708,7 +725,7 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                         rows={3}
                         value={reviewText}
                         onChange={(e) => setReviewText(e.target.value)}
-                        placeholder="Расскажите, как прошёл забор шин или что больше всего понравилось..."
+                        placeholder="Поделитесь, что больше всего понравилось в сервисе..."
                         className="w-full p-2.5 bg-[#f8fafc] border border-gray-200 focus:border-blue-500 rounded-xl text-sm text-[#1c1e21] focus:outline-none resize-none"
                       />
 
@@ -729,61 +746,87 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
               )}
             </div>
 
-            {/* Footer Actions */}
-            <div className="space-y-3 pt-1">
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  onClick={() => setShowHistory(true)}
-                  className="bg-white p-3.5 rounded-2xl shadow-sm border border-gray-200/70 flex flex-col items-center justify-center gap-2 active:scale-[0.97] transition-all hover:bg-gray-50"
-                >
-                  <div className="p-2 rounded-full bg-purple-50 text-purple-600">
-                    <Clock className="w-5 h-5" />
-                  </div>
-                  <span className="font-semibold text-xs text-[#1c1e21]">История заказов</span>
-                </button>
-
-                <button
-                  onClick={handleInvite}
-                  className="bg-white p-3.5 rounded-2xl shadow-sm border border-gray-200/70 flex flex-col items-center justify-center gap-2 active:scale-[0.97] transition-all hover:bg-gray-50"
-                >
-                  <div className="p-2 rounded-full bg-emerald-50 text-emerald-600">
-                    <Share2 className="w-5 h-5" />
-                  </div>
-                  <span className="font-semibold text-xs text-[#1c1e21]">Пригласить друга</span>
-                </button>
+            {/* История заказов — стильная строка-карточка */}
+            <button
+              onClick={() => setShowHistory(true)}
+              className="w-full bg-white hover:bg-gray-50 active:scale-[0.99] rounded-2xl shadow-sm border border-gray-200/70 p-4 flex items-center gap-3.5 transition-all text-left"
+            >
+              <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center flex-shrink-0">
+                <Clock className="w-5 h-5" />
               </div>
-
-              {/* Care Service */}
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-200/70 overflow-hidden">
-                <button
-                  onClick={() => setShowSupport((v) => !v)}
-                  className="w-full p-3.5 flex items-center gap-3.5 active:scale-[0.99] transition-transform hover:bg-gray-50"
-                >
-                  <div className="p-2.5 bg-blue-50 text-blue-600 rounded-full flex-shrink-0">
-                    <Headphones className="w-5 h-5" />
-                  </div>
-                  <div className="flex flex-col items-start text-left flex-1 min-w-0">
-                    <span className="font-bold text-[#1c1e21] text-sm">Служба заботы</span>
-                    <span className="text-xs text-[#606770] truncate w-full">
-                      Ответим на любые вопросы ежедневно с 9:00 до 21:00
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-sm text-[#1c1e21]">История хранения</span>
+                  {history.length > 0 && (
+                    <span className="text-[11px] font-bold bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">
+                      {history.length}
                     </span>
-                  </div>
-                  <ChevronRight
-                    className={`w-5 h-5 text-gray-400 transition-transform ${
-                      showSupport ? "rotate-90" : ""
-                    }`}
-                  />
-                </button>
-
-                {showSupport && (
-                  <div className="px-4 pb-4 pt-2 border-t border-gray-100">
-                    <MessengerButtonsCompact
-                      message={supportMessage}
-                      location="my_cabinet_support"
-                    />
-                  </div>
-                )}
+                  )}
+                </div>
+                <p className="text-xs text-[#606770] truncate mt-0.5">
+                  Архив прошлых сезонов и завершённых договоров
+                </p>
               </div>
+              <ChevronRight className="w-5 h-5 text-gray-400 flex-shrink-0" />
+            </button>
+
+            {/* Рекомендовать друзьям */}
+            <div className="bg-gradient-to-br from-emerald-50 via-white to-teal-50/60 rounded-2xl shadow-sm border border-emerald-200/80 p-4 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0">
+                  <Share2 className="w-5 h-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-bold text-sm text-[#1c1e21]">Рекомендовать друзьям</h3>
+                  <p className="text-xs text-[#606770] mt-0.5 leading-relaxed">
+                    Поделитесь контактом ОТЕЛЬШИН — ваши близкие получат такой же бережный сервис с
+                    бесплатным вывозом от дома.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleInvite}
+                  className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs active:scale-[0.98] transition-all"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Поделиться</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyInvite}
+                  className="py-2.5 px-3 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
+                >
+                  {copiedInvite ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Скопировано</span>
+                    </>
+                  ) : (
+                    <span>Скопировать ссылку</span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Служба заботы — прямой доступ ко всем каналам без лишнего клика */}
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-200/70 p-4 space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
+                  <Headphones className="w-5 h-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-bold text-sm text-[#1c1e21]">Персональная служба заботы</h3>
+                  <p className="text-xs text-[#606770] mt-0.5">
+                    На связи ежедневно с 9:00 до 21:00 по любым вопросам
+                  </p>
+                </div>
+              </div>
+              <MessengerButtonsCompact
+                message={supportMessage}
+                location="my_cabinet_support"
+              />
             </div>
           </>
         )}
