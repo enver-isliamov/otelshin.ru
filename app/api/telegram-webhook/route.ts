@@ -19,93 +19,168 @@ function escapeHtml(raw: string | null | undefined): string {
 }
 
 /**
- * Форматирует карточку клиента ЛК в стиле Telegram HTML (с blockquote-блоками и без админских полей).
+ * Формирует строки таблицы для карточки клиента (без админских полей).
  */
-function formatClientCardHtml(client: PublicClientCard): string {
-  const statusEmoji = client.status.toLowerCase().includes("склад")
+function buildClientRows(client: PublicClientCard): Array<[string, string]> {
+  const debtNum = Number(client.debt) || 0
+  const priceNum = Number(client.pricePerMonth) || 0
+  const totalNum = Number(client.totalAmount) || 0
+
+  const rows: Array<[string, string]> = [
+    ["Статус", client.status || "На складе"],
+    ["Клиент", client.name],
+  ]
+
+  if (client.carNumber) {
+    rows.push(["Авто", client.carNumber.toUpperCase()])
+  }
+  if (client.contract) {
+    rows.push(["Договор", `№ ${client.contract}`])
+  }
+  if (client.brandModel || client.tireSize) {
+    rows.push([
+      "Шины",
+      `${client.brandModel || "Комплект"}${client.tireSize ? ` (${client.tireSize})` : ""}`,
+    ])
+  }
+
+  const specs: string[] = []
+  if (client.season) specs.push(client.season)
+  if (client.tireCount) specs.push(`${client.tireCount} шт.`)
+  if (client.hasRims) specs.push(`Диски: ${client.hasRims}`)
+  if (specs.length > 0) {
+    rows.push(["Комплект", specs.join(" • ")])
+  }
+
+  if (client.startDate || client.endDate) {
+    rows.push([
+      "Срок",
+      `${client.startDate || "—"} → ${client.endDate || "—"}${
+        client.durationMonths ? ` (${client.durationMonths} мес.)` : ""
+      }`,
+    ])
+  }
+  if (client.warehouse || client.cell) {
+    rows.push([
+      "Склад",
+      `${client.warehouse || "Склад"}${client.cell ? `, ячейка ${client.cell}` : ""}`,
+    ])
+  }
+
+  const financeParts: string[] = []
+  if (priceNum > 0) financeParts.push(`${priceNum} ₽/мес`)
+  if (totalNum > 0) financeParts.push(`итого ${totalNum} ₽`)
+  financeParts.push(debtNum > 0 ? `долг ${debtNum} ₽` : "оплачено")
+  rows.push(["Финансы", financeParts.join(" • ")])
+
+  if (client.dotCode) {
+    const dotClean = client.dotCode
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(", ")
+    if (dotClean) {
+      rows.push(["DOT-код", dotClean])
+    }
+  }
+
+  return rows
+}
+
+function buildClientFallbackHtml(client: PublicClientCard, prefixHtml = ""): string {
+  const statusDot = client.status.toLowerCase().includes("склад")
     ? "🟢"
     : client.status.toLowerCase().includes("ожида")
     ? "🟡"
     : "🔵"
 
-  const debtNum = Number(client.debt) || 0
-  const priceNum = Number(client.pricePerMonth) || 0
-  const totalNum = Number(client.totalAmount) || 0
+  const rows = buildClientRows(client)
+  const body = rows
+    .map(([label, val]) => `<b>${escapeHtml(label)}:</b> ${escapeHtml(val)}`)
+    .join("\n")
 
-  const headerLines = [
-    `🚗 <b>ЛИЧНЫЙ КАБИНЕТ — ОТЕЛЬШИН</b>`,
-    `👤 <b>${escapeHtml(client.name)}</b>`,
-  ]
-  if (client.carNumber) {
-    headerLines.push(`🚘 Авто: <code>${escapeHtml(client.carNumber.toUpperCase())}</code>`)
-  }
-  if (client.contract) {
-    headerLines.push(`📄 Договор: <code>№ ${escapeHtml(client.contract)}</code>`)
-  }
-  headerLines.push(`${statusEmoji} Статус: <b>${escapeHtml(client.status)}</b>`)
+  return `${prefixHtml}${statusDot} <b>Карточка хранения — ОТЕЛЬШИН</b>\n\n<blockquote>${body}</blockquote>`
+}
 
-  const tireLines: string[] = []
-  if (client.brandModel || client.tireSize) {
-    tireLines.push(
-      `🛞 <b>Шины:</b> ${escapeHtml(client.brandModel || "Комплект")}${
-        client.tireSize ? ` (<code>${escapeHtml(client.tireSize)}</code>)` : ""
-      }`
-    )
-  }
-  const specs: string[] = []
-  if (client.season) specs.push(escapeHtml(client.season))
-  if (client.tireCount) specs.push(`${escapeHtml(client.tireCount)} шт.`)
-  if (client.hasRims) specs.push(`Диски: ${escapeHtml(client.hasRims)}`)
-  if (specs.length > 0) {
-    tireLines.push(`📌 ${specs.join(" • ")}`)
-  }
+function buildClientRichBlocks(client: PublicClientCard, prefixText?: string) {
+  const statusDot = client.status.toLowerCase().includes("склад")
+    ? "🟢"
+    : client.status.toLowerCase().includes("ожида")
+    ? "🟡"
+    : "🔵"
 
-  const storageLines: string[] = []
-  if (client.startDate || client.endDate) {
-    storageLines.push(
-      `📅 <b>Срок:</b> ${escapeHtml(client.startDate || "—")} → ${escapeHtml(
-        client.endDate || "—"
-      )}${client.durationMonths ? ` (${escapeHtml(client.durationMonths)} мес.)` : ""}`
-    )
+  const blocks: any[] = []
+  if (prefixText) {
+    blocks.push({ type: "paragraph", text: prefixText })
   }
-  if (client.warehouse || client.cell) {
-    storageLines.push(
-      `🏭 <b>Место:</b> ${escapeHtml(client.warehouse || "Склад")}${
-        client.cell ? `, ячейка <code>${escapeHtml(client.cell)}</code>` : ""
-      }`
-    )
-  }
+  blocks.push({
+    type: "paragraph",
+    text: `${statusDot} Карточка хранения — ОТЕЛЬШИН`,
+  })
+  blocks.push({
+    type: "table",
+    is_bordered: true,
+    is_striped: true,
+    cells: buildClientRows(client).map(([k, v]) => [{ text: k }, { text: v }]),
+  })
+  blocks.push({
+    type: "paragraph",
+    text: "Данные актуальны на текущий момент. Выдача и запись на переобувку — ежедневно с 9:00 до 21:00.",
+  })
+  return blocks
+}
 
-  const financeParts: string[] = []
-  if (priceNum > 0) financeParts.push(`${priceNum} ₽/мес`)
-  if (totalNum > 0) financeParts.push(`Итого: ${totalNum} ₽`)
-  financeParts.push(debtNum > 0 ? `Долг: <b>${debtNum} ₽</b>` : `✅ Оплачено`)
-  const financeLine = `💳 <b>Финансы:</b> ${financeParts.join(" • ")}`
-
-  let html = `${headerLines.join("\n")}\n\n`
-
-  const mainBlock = [...tireLines, ...storageLines, financeLine].filter(Boolean).join("\n")
-  if (mainBlock) {
-    html += `<blockquote>${mainBlock}</blockquote>\n`
-  }
-
-  if (client.dotCode) {
-    const dotFormatted = client.dotCode
-      .split(/\r?\n/)
-      .map((s) => escapeHtml(s.trim()))
-      .filter(Boolean)
-      .join("\n")
-    if (dotFormatted) {
-      html += `\n<blockquote expandable>🔍 <b>DOT-код (дата производства):</b>\n${dotFormatted}</blockquote>`
-    }
-  }
-
-  return html.trim()
+const CABINET_INLINE_MARKUP = {
+  inline_keyboard: [
+    [
+      {
+        text: "🔄 Обновить данные",
+        callback_data: "refresh_cabinet",
+        style: "primary",
+      },
+    ],
+    [
+      { text: "🌐 Открыть в браузере", url: "https://my.otelshin.ru" },
+      { text: "💬 Служба заботы", url: "https://t.me/EnrikeTomas" },
+    ],
+    [
+      { text: "💰 Тарифы", callback_data: "show_tariffs" },
+      { text: "‹ Меню", callback_data: "show_menu" },
+    ],
+  ],
 }
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
+
+    // 0. Обработка нажатий на inline-кнопки (callback_query)
+    if (body.callback_query) {
+      const cq = body.callback_query
+      const chatId = cq.message?.chat?.id
+      const data = String(cq.data || "")
+
+      await answerCallbackQuery(cq.id)
+
+      if (!chatId) return NextResponse.json({ ok: true })
+
+      if (data === "show_menu") {
+        await sendStartMenu(chatId, escapeHtml(cq.from?.first_name || "друг"))
+        return NextResponse.json({ ok: true })
+      }
+
+      if (data === "show_tariffs") {
+        await sendTariffsMessage(chatId)
+        return NextResponse.json({ ok: true })
+      }
+
+      if (data === "refresh_cabinet" || data === "show_cabinet") {
+        await sendCabinetCardByChatId(chatId)
+        return NextResponse.json({ ok: true })
+      }
+
+      return NextResponse.json({ ok: true })
+    }
 
     if (body.message) {
       const chatId = body.message.chat.id
@@ -120,9 +195,9 @@ export async function POST(request: NextRequest) {
         const phoneLast10 = normalizePhoneLast10(contactPhoneRaw)
 
         if (!contact.user_id || Number(contact.user_id) !== Number(fromId)) {
-          await sendTelegramMessage(
+          await sendTelegramHtml(
             chatId,
-            "<blockquote>❌ Пожалуйста, нажмите кнопку <b>«📱 Подтвердить мой номер»</b> внизу экрана — чужой контакт не подойдёт.</blockquote>"
+            "❌ Пожалуйста, нажмите синюю кнопку <b>«📱 Подтвердить номер»</b> внизу экрана — чужой контакт не подойдёт."
           )
           return NextResponse.json({ ok: true })
         }
@@ -135,9 +210,9 @@ export async function POST(request: NextRequest) {
         const authKey: string | undefined = sessRows?.[0]?.data?.authKey
 
         if (!authKey) {
-          await sendTelegramMessage(
+          await sendTelegramHtml(
             chatId,
-            "<blockquote>⏳ Сессия входа не найдена или истекла. Вернитесь на сайт <a href=\"https://my.otelshin.ru\">my.otelshin.ru</a> и нажмите «Войти через Telegram» заново.</blockquote>",
+            "⏳ Сессия входа не найдена или истекла. Вернитесь на <a href=\"https://my.otelshin.ru\">my.otelshin.ru</a> и нажмите «Войти через Telegram» заново.",
             { remove_keyboard: true }
           )
           return NextResponse.json({ ok: true })
@@ -175,12 +250,17 @@ export async function POST(request: NextRequest) {
               method: "DELETE",
             })
 
-            await sendTelegramMessage(
+            const card = mapClientRowToPublic(activeRow)
+            await sendTelegramHtml(
               chatId,
-              `✅ <b>Аккаунт подтверждён!</b> Вернитесь в браузер — личный кабинет уже открыт.\n\n${formatClientCardHtml(
-                mapClientRowToPublic(activeRow)
-              )}`,
+              "✅ Вход подтверждён — можете вернуться в браузер.",
               { remove_keyboard: true }
+            )
+            await sendRichOrFallback(
+              chatId,
+              buildClientRichBlocks(card),
+              buildClientFallbackHtml(card),
+              CABINET_INLINE_MARKUP
             )
             return NextResponse.json({ ok: true })
           }
@@ -192,9 +272,9 @@ export async function POST(request: NextRequest) {
               updated_at: new Date().toISOString(),
             }),
           })
-          await sendTelegramMessage(
+          await sendTelegramHtml(
             chatId,
-            "<blockquote>⚠️ Номер вашего Telegram отличается от номера, указанного на сайте.\n\nВернитесь в браузер — там можно войти по 6-значному коду или запросить персональную ссылку в WhatsApp / MAX.</blockquote>",
+            "⚠️ Номер вашего Telegram отличается от номера, указанного на сайте.\n\nВернитесь в браузер — там можно войти по 6-значному коду или запросить ссылку в WhatsApp / MAX.",
             { remove_keyboard: true }
           )
           return NextResponse.json({ ok: true })
@@ -230,9 +310,9 @@ export async function POST(request: NextRequest) {
             }),
           })
 
-          await sendTelegramMessage(
+          await sendTelegramHtml(
             chatId,
-            "<blockquote>ℹ️ По вашему номеру Telegram активный договор не найден.\n\nВернитесь в браузер на <a href=\"https://my.otelshin.ru\">my.otelshin.ru</a> — там можно оставить заявку на хранение или войти по другому номеру договора.</blockquote>",
+            "ℹ️ По вашему номеру Telegram активный договор не найден.\n\nВернитесь в браузер на <a href=\"https://my.otelshin.ru\">my.otelshin.ru</a> — там можно оставить заявку на хранение или войти по другому номеру договора.",
             { remove_keyboard: true }
           )
           return NextResponse.json({ ok: true })
@@ -273,12 +353,17 @@ export async function POST(request: NextRequest) {
         })
 
         const activeRow = matchedRows.find((r) => !r.is_archived) || matchedRows[0]
-        await sendTelegramMessage(
+        const card = mapClientRowToPublic(activeRow)
+        await sendTelegramHtml(
           chatId,
-          `✅ <b>Номер подтверждён!</b>\nВернитесь в браузер (Safari / Chrome) — личный кабинет <a href="https://my.otelshin.ru">my.otelshin.ru</a> уже открыт.\n\n${formatClientCardHtml(
-            mapClientRowToPublic(activeRow)
-          )}`,
+          "✅ <b>Номер подтверждён!</b> Вернитесь в браузер — личный кабинет уже открыт.",
           { remove_keyboard: true }
+        )
+        await sendRichOrFallback(
+          chatId,
+          buildClientRichBlocks(card),
+          buildClientFallbackHtml(card),
+          CABINET_INLINE_MARKUP
         )
         return NextResponse.json({ ok: true })
       }
@@ -299,11 +384,19 @@ export async function POST(request: NextRequest) {
           }),
         })
 
-        await sendTelegramMessage(
+        await sendTelegramHtml(
           chatId,
-          `👋 <b>Здравствуйте, ${userName}!</b>\n\n<blockquote>🔐 <b>Вход в личный кабинет ОТЕЛЬШИН</b>\nНажмите кнопку <b>«📱 Подтвердить мой номер»</b> ниже.\n\nTelegram передаст номер безопасно — сразу после нажатия можно вернуться в браузер.</blockquote>`,
+          `🔐 <b>Вход в личный кабинет ОТЕЛЬШИН</b>\n\nНажмите синюю кнопку <b>«📱 Подтвердить номер»</b> внизу экрана — после этого можно вернуться в браузер.`,
           {
-            keyboard: [[{ text: "📱 Подтвердить мой номер", request_contact: true }]],
+            keyboard: [
+              [
+                {
+                  text: "📱 Подтвердить номер",
+                  request_contact: true,
+                  style: "primary",
+                },
+              ],
+            ],
             resize_keyboard: true,
             one_time_keyboard: true,
           }
@@ -316,15 +409,15 @@ export async function POST(request: NextRequest) {
         const phoneInput = text.replace("/link ", "").trim()
         const phoneLast10 = normalizePhoneLast10(phoneInput)
         if (phoneLast10.length < 10) {
-          await sendTelegramMessage(chatId, "Использование: <code>/link +79781234567</code>")
+          await sendTelegramHtml(chatId, "Использование: <code>/link +79781234567</code>")
           return NextResponse.json({ ok: true })
         }
 
         const { matchedRows, activeOrder } = await findClientOrdersByPhone(phoneLast10)
         if (!matchedRows.length || !activeOrder) {
-          await sendTelegramMessage(
+          await sendTelegramHtml(
             chatId,
-            `❌ Клиент с номером <code>${escapeHtml(phoneLast10)}</code> не найден в базе.`
+            `❌ Клиент с номером <code>${escapeHtml(phoneLast10)}</code> не найден.`
           )
           return NextResponse.json({ ok: true })
         }
@@ -332,71 +425,42 @@ export async function POST(request: NextRequest) {
         const targetRow = matchedRows.find((r) => !r.is_archived) || matchedRows[0]
         const { accessToken, accessCode } = await ensureClientAccessCredentials(targetRow)
 
-        await sendTelegramMessage(
+        await sendRichOrFallback(
           chatId,
-          `🔑 <b>Доступ для клиента ${escapeHtml(activeOrder.name)}</b> (<code>+7${phoneLast10}</code>)\n\n<blockquote>🔗 <b>Персональная ссылка:</b>\nhttps://my.otelshin.ru/?k=${accessToken}\n\n🔢 <b>Код доступа:</b> <code>${accessCode}</code></blockquote>`
-        )
-        return NextResponse.json({ ok: true })
-      }
-
-      // 4. Команда /cabinet или /my — показать карточку клиента прямо в боте
-      if (text === "/cabinet" || text === "/my" || text === "📦 Мои шины") {
-        const byChatRes = await supabaseAdminFetch(
-          `clients?or=(chat_id.eq.${encodeURIComponent(String(chatId))},data->>Chat ID.eq.${encodeURIComponent(String(chatId))})&select=id,contract,name,phone,status,is_archived,car_number,address,chat_id,data&order=created_at.desc`
-        )
-        const byChatRows: any[] = byChatRes.ok ? await byChatRes.json() : []
-
-        if (byChatRows.length === 0) {
-          await sendTelegramMessage(
-            chatId,
-            `<blockquote>ℹ️ Ваш Telegram пока не привязан к договору.\n\nВойдите на сайте <a href="https://my.otelshin.ru">my.otelshin.ru</a> через Telegram — привязка произойдёт автоматически!</blockquote>`,
+          [
+            { type: "paragraph", text: `🔑 Доступ для клиента ${activeOrder.name}` },
             {
-              inline_keyboard: [[{ text: "🔑 Открыть личный кабинет", url: "https://my.otelshin.ru" }]],
-            }
-          )
-          return NextResponse.json({ ok: true })
-        }
-
-        const activeRow = byChatRows.find((r) => !r.is_archived) || byChatRows[0]
-        await sendTelegramMessage(chatId, formatClientCardHtml(mapClientRowToPublic(activeRow)), {
-          inline_keyboard: [
-            [{ text: "🌐 Открыть личный кабинет", url: "https://my.otelshin.ru" }],
-            [{ text: "💬 Служба заботы", url: "https://t.me/EnrikeTomas" }],
+              type: "table",
+              is_bordered: true,
+              is_striped: true,
+              cells: [
+                [{ text: "Телефон" }, { text: `+7${phoneLast10}` }],
+                [{ text: "Ссылка" }, { text: `https://my.otelshin.ru/?k=${accessToken}` }],
+                [{ text: "Код доступа" }, { text: accessCode }],
+              ],
+            },
           ],
-        })
+          `🔑 <b>Доступ для ${escapeHtml(activeOrder.name)}</b> (<code>+7${phoneLast10}</code>)\n\n🔗 https://my.otelshin.ru/?k=${accessToken}\n🔢 Код: <code>${accessCode}</code>`
+        )
         return NextResponse.json({ ok: true })
       }
 
-      // 5. Команда /start — красивое фирменное приветствие в стиле сайта
+      // 4. Команда /cabinet или /my
+      if (text === "/cabinet" || text === "/my" || text === "📦 Мои шины") {
+        await sendCabinetCardByChatId(chatId)
+        return NextResponse.json({ ok: true })
+      }
+
+      // 5. Команда /start
       if (text === "/start") {
-        await sendTelegramMessage(
-          chatId,
-          `👋 <b>Привет, ${userName}!</b>\nДобро пожаловать в <b>ОТЕЛЬШИН</b> — сервис сезонного хранения шин в Симферополе.\n\n<blockquote>🚗 <b>Ваш балкон для отдыха, а не для шин</b>\n• Бесплатный вывоз от дома, офиса или шиномонтажа\n• Склад с климат-контролем по ГОСТ 24/7\n• Детейлинг-мойка и консервация резины\n• Онлайн-доступ к вашим колёсам в кабинете</blockquote>\n\n<blockquote expandable>💰 <b>Базовые тарифы хранения</b>\n• <b>R13–R16:</b> 500 ₽/мес\n• <b>R17–R19:</b> 600 ₽/мес\n• <b>R20+:</b> 700 ₽/мес\n<i>Хранение с дисками: +100 ₽/мес</i></blockquote>\n\n📞 Телефон: <code>+7 (979) 066-20-89</code>\n🕒 Ежедневно: 9:00 – 21:00`,
-          {
-            inline_keyboard: [
-              [{ text: "🔑 Личный кабинет (my.otelshin.ru)", url: "https://my.otelshin.ru" }],
-              [
-                { text: "🌐 Наш сайт", url: "https://www.otelshin.ru" },
-                { text: "💬 Менеджер", url: "https://t.me/EnrikeTomas" },
-              ],
-            ],
-          }
-        )
+        await sendStartMenu(chatId, userName)
       } else if (text === "/help") {
-        await sendTelegramMessage(
+        await sendTelegramHtml(
           chatId,
-          `📋 <b>ПОМОЩЬ — ОТЕЛЬШИН</b>\n\n<blockquote>🔧 <b>Команды бота:</b>\n/start — Главное меню\n/cabinet — Карточка моих шин из ЛК\n/tariffs — Тарифы и услуги\n/help — Эта справка</blockquote>\n\n📞 <b>Контакты:</b>\n• Звонки: <code>+7 (979) 066-20-89</code>\n• Telegram: @EnrikeTomas\n• Сайт: <a href="https://www.otelshin.ru">www.otelshin.ru</a>`
+          `📋 <b>Помощь — ОТЕЛЬШИН</b>\n\n<b>Команды:</b>\n/start — Главное меню\n/cabinet — Карточка моих шин\n/tariffs — Тарифы\n\n📞 Телефон: <code>+7 (979) 066-20-89</code>\n🕒 Ежедневно: 9:00 – 21:00`
         )
       } else if (text === "/tariffs") {
-        await sendTelegramMessage(
-          chatId,
-          `💰 <b>ТАРИФЫ — ОТЕЛЬШИН</b>\n\n<blockquote>🔹 <b>R13–R16 (Стандарт):</b> 500 ₽/мес\n🔸 <b>R17–R19 (Премиум):</b> 600 ₽/мес\n🔹 <b>R20+ (Внедорожники):</b> 700 ₽/мес\n<i>Хранение с дисками: +100 ₽/мес</i></blockquote>\n\n<blockquote expandable>✨ <b>Детейлинг-уход (мойка + сушка + чернение):</b>\n• R13–R16: 600 ₽ за 4 шины\n• R17–R19: 800 ₽ за 4 шины\n• R20+: 1 000 ₽ за 4 шины</blockquote>`,
-          {
-            inline_keyboard: [
-              [{ text: "🌐 Заказать на сайте", url: "https://www.otelshin.ru/services" }],
-            ],
-          }
-        )
+        await sendTariffsMessage(chatId)
       }
     }
 
@@ -407,40 +471,231 @@ export async function POST(request: NextRequest) {
   }
 }
 
-async function sendTelegramMessage(
+async function sendStartMenu(chatId: number | string, userName: string) {
+  const blocks = [
+    {
+      type: "paragraph",
+      text: `🟢 ОТЕЛЬШИН — Сезонное хранение шин в Симферополе`,
+    },
+    {
+      type: "paragraph",
+      text: `Здравствуйте, ${userName}! Заберём шины бесплатно от дома, офиса или шиномонтажа и сохраним на складе с климат-контролем.`,
+    },
+    {
+      type: "table",
+      is_bordered: true,
+      is_striped: true,
+      cells: [
+        [{ text: "Выезд по городу" }, { text: "Бесплатно, от 30 минут" }],
+        [{ text: "Хранение" }, { text: "от 500 ₽/мес (ГОСТ 24/7)" }],
+        [{ text: "Телефон" }, { text: "+7 (979) 066-20-89" }],
+        [{ text: "Режим работы" }, { text: "Ежедневно 09:00 – 21:00" }],
+      ],
+    },
+  ]
+
+  const fallbackHtml =
+    `🟢 <b>ОТЕЛЬШИН — Сезонное хранение шин в Симферополе</b>\n\n` +
+    `Здравствуйте, ${userName}! Заберём шины бесплатно от дома, офиса или шиномонтажа и сохраним на складе с климат-контролем.\n\n` +
+    `<b>Выезд:</b> Бесплатно, от 30 мин\n` +
+    `<b>Хранение:</b> от 500 ₽/мес\n` +
+    `<b>Телефон:</b> <code>+7 (979) 066-20-89</code>\n` +
+    `<b>Режим работы:</b> 09:00 – 21:00`
+
+  const markup = {
+    inline_keyboard: [
+      [
+        {
+          text: "🔑 Личный кабинет",
+          url: "https://my.otelshin.ru",
+          style: "primary",
+        },
+      ],
+      [
+        { text: "📦 Мои шины", callback_data: "show_cabinet" },
+        { text: "💰 Тарифы", callback_data: "show_tariffs" },
+      ],
+      [
+        { text: "🌐 Сайт", url: "https://www.otelshin.ru" },
+        { text: "💬 Менеджер", url: "https://t.me/EnrikeTomas" },
+      ],
+    ],
+  }
+
+  await sendRichOrFallback(chatId, blocks, fallbackHtml, markup)
+}
+
+async function sendTariffsMessage(chatId: number | string) {
+  const blocks = [
+    { type: "paragraph", text: "💰 Тарифы хранения и ухода — ОТЕЛЬШИН" },
+    {
+      type: "table",
+      is_bordered: true,
+      is_striped: true,
+      cells: [
+        [{ text: "Радиус" }, { text: "Хранение / мес" }, { text: "Детейлинг (4 шт)" }],
+        [{ text: "R13–R16" }, { text: "500 ₽" }, { text: "600 ₽" }],
+        [{ text: "R17–R19" }, { text: "600 ₽" }, { text: "800 ₽" }],
+        [{ text: "R20+" }, { text: "700 ₽" }, { text: "1 000 ₽" }],
+      ],
+    },
+    {
+      type: "paragraph",
+      text: "Хранение колёс в сборе с дисками: +100 ₽/мес. Бесплатный вывоз от подъезда, офиса или шиномонтажа.",
+    },
+  ]
+
+  const fallbackHtml =
+    `💰 <b>Тарифы — ОТЕЛЬШИН</b>\n\n` +
+    `• <b>R13–R16:</b> 500 ₽/мес (детейлинг: 600 ₽)\n` +
+    `• <b>R17–R19:</b> 600 ₽/мес (детейлинг: 800 ₽)\n` +
+    `• <b>R20+:</b> 700 ₽/мес (детейлинг: 1 000 ₽)\n` +
+    `<i>С дисками: +100 ₽/мес. Выезд по городу бесплатно.</i>`
+
+  const markup = {
+    inline_keyboard: [
+      [
+        {
+          text: "🌐 Оформить заявку",
+          url: "https://www.otelshin.ru/services",
+          style: "primary",
+        },
+      ],
+      [{ text: "‹ Меню", callback_data: "show_menu" }],
+    ],
+  }
+
+  await sendRichOrFallback(chatId, blocks, fallbackHtml, markup)
+}
+
+async function sendCabinetCardByChatId(chatId: number | string) {
+  const byChatRes = await supabaseAdminFetch(
+    `clients?or=(chat_id.eq.${encodeURIComponent(String(chatId))},data->>Chat ID.eq.${encodeURIComponent(String(chatId))})&select=id,contract,name,phone,status,is_archived,car_number,address,chat_id,data&order=created_at.desc`
+  )
+  const byChatRows: any[] = byChatRes.ok ? await byChatRes.json() : []
+
+  if (byChatRows.length === 0) {
+    await sendTelegramHtml(
+      chatId,
+      `ℹ️ Ваш Telegram пока не привязан к договору.\n\nВойдите на сайте <a href="https://my.otelshin.ru">my.otelshin.ru</a> через Telegram — привязка произойдёт автоматически.`,
+      {
+        inline_keyboard: [
+          [
+            {
+              text: "🔑 Войти в личный кабинет",
+              url: "https://my.otelshin.ru",
+              style: "primary",
+            },
+          ],
+          [{ text: "‹ Меню", callback_data: "show_menu" }],
+        ],
+      }
+    )
+    return
+  }
+
+  const activeRow = byChatRows.find((r) => !r.is_archived) || byChatRows[0]
+  const card = mapClientRowToPublic(activeRow)
+  await sendRichOrFallback(
+    chatId,
+    buildClientRichBlocks(card),
+    buildClientFallbackHtml(card),
+    CABINET_INLINE_MARKUP
+  )
+}
+
+async function sendRichOrFallback(
   chatId: number | string,
-  text: string,
+  blocks: any[],
+  fallbackHtml: string,
   replyMarkup?: Record<string, unknown>
 ) {
   const botToken = process.env.TELEGRAM_BOT_TOKEN
-
   if (!botToken) {
     console.error("TELEGRAM_BOT_TOKEN not configured")
     return
   }
 
+  // 1. Попытка отправить нативный Rich Message (Bot API 10.1 — таблицы и блоки)
   try {
+    const richPayload: Record<string, unknown> = {
+      chat_id: chatId,
+      rich_message: { blocks },
+    }
+    if (replyMarkup) {
+      richPayload.reply_markup = replyMarkup
+    }
+
+    const richRes = await fetch(`https://api.telegram.org/bot${botToken}/sendRichMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(richPayload),
+    })
+
+    if (richRes.ok) {
+      return
+    }
+    const errText = await richRes.text()
+    console.warn("sendRichMessage fallback triggered:", richRes.status, errText)
+  } catch (err) {
+    console.warn("sendRichMessage error, using fallback:", err)
+  }
+
+  // 2. Надёжный fallback на sendMessage HTML (если стиль кнопок или метод не принят)
+  await sendTelegramHtml(chatId, fallbackHtml, replyMarkup)
+}
+
+async function sendTelegramHtml(
+  chatId: number | string,
+  text: string,
+  replyMarkup?: Record<string, unknown>
+) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN
+  if (!botToken) return
+
+  const send = async (markup?: Record<string, unknown>) => {
     const payload: Record<string, unknown> = {
       chat_id: chatId,
       text,
       parse_mode: "HTML",
       disable_web_page_preview: true,
     }
-    if (replyMarkup) {
-      payload.reply_markup = replyMarkup
-    }
+    if (markup) payload.reply_markup = markup
 
-    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    return fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     })
+  }
 
-    if (!res.ok) {
-      const errText = await res.text()
-      console.error("Telegram sendMessage failed:", res.status, errText)
+  try {
+    const res = await send(replyMarkup)
+    if (!res.ok && replyMarkup) {
+      // Strip custom button `style` properties if Telegram rejects them on older clients
+      const stripped = JSON.parse(JSON.stringify(replyMarkup))
+      for (const row of stripped.inline_keyboard || stripped.keyboard || []) {
+        for (const btn of row) {
+          delete btn.style
+        }
+      }
+      await send(stripped)
     }
   } catch (error) {
     console.error("Error sending Telegram message:", error)
+  }
+}
+
+async function answerCallbackQuery(callbackQueryId: string) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN
+  if (!botToken) return
+  try {
+    await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ callback_query_id: callbackQueryId }),
+    })
+  } catch {
+    // ignore
   }
 }
