@@ -5,12 +5,15 @@ export interface LoyaltyTaskStatus {
 
 export interface LoyaltySummary {
   points: number
-  tier: "Стандарт" | "Привилегия" | "VIP"
-  nextTier: "Привилегия" | "VIP" | null
-  pointsToNext: number
+  tier: "Базовый" | "Надёжный" | "VIP"
+  percentileBetterThan: number
   seasonsCount: number
   addonsCount: number
   referralsCount: number
+  debtPenalty: number
+  overduePenalty: number
+  overdueDays: number
+  hasDebt: boolean
   refCode: string
   tasks: {
     yandex: LoyaltyTaskStatus

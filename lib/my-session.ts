@@ -5,6 +5,7 @@ import {
   normalizePhoneLast10,
   mapClientRowToPublic,
   formatDateRu,
+  parseDateFlexible,
   type PublicClientCard,
   type PublicHistoryItem,
 } from "./my-cabinet"
@@ -132,6 +133,100 @@ export function checkRateLimit(
   return { allowed: true, retryAfterSec: 0 }
 }
 
+function computeRawLoyaltyForClientRows(
+  rowsForPhone: any[],
+  siteStatus: "idle" | "pending" | "verified" | "rejected"
+) {
+  const activeRow = rowsForPhone.find((r) => !r.is_archived) || rowsForPhone[0]
+  const seasonsCount = rowsForPhone.length
+  let addonsCount = 0
+  let referralsCount = 0
+  let yandexTask: { status: "idle" | "pending" | "verified" | "rejected"; identifier?: string } = {
+    status: "idle",
+  }
+  let avitoTask: { status: "idle" | "pending" | "verified" | "rejected"; identifier?: string } = {
+    status: "idle",
+  }
+
+  for (const r of rowsForPhone) {
+    const d = r.data && typeof r.data === "object" ? r.data : {}
+    if (d["Услуга: Мойка"] === true || d["Услуга: Мойка"] === "Да") addonsCount += 1
+    if (d["Услуга: Упаковка"] === true || d["Услуга: Упаковка"] === "Да") addonsCount += 1
+    if (d["Услуга: Вывоз"] === true || d["Услуга: Вывоз"] === "Да") addonsCount += 1
+
+    const loyaltyData = d.loyalty && typeof d.loyalty === "object" ? d.loyalty : {}
+    if (typeof loyaltyData.addons_count === "number") {
+      addonsCount = Math.max(addonsCount, loyaltyData.addons_count)
+    }
+    if (typeof loyaltyData.referrals_count === "number") {
+      referralsCount = Math.max(referralsCount, loyaltyData.referrals_count)
+    }
+    if (loyaltyData.yandex?.status) yandexTask = loyaltyData.yandex
+    if (loyaltyData.avito?.status) avitoTask = loyaltyData.avito
+  }
+
+  // Negative patterns: debt & overdue storage
+  const activeData = activeRow?.data && typeof activeRow.data === "object" ? activeRow.data : {}
+  const debtAmount = Number(activeData["Долг"] || 0)
+  const hasDebt = debtAmount > 0
+  const debtPenalty = hasDebt ? 50 : 0
+
+  let overdueDays = 0
+  let overduePenalty = 0
+  const statusLower = String(activeRow?.status || activeData["Статус сделки"] || "").toLowerCase()
+  const isFinished =
+    Boolean(activeRow?.is_archived) ||
+    statusLower.includes("выдан") ||
+    statusLower.includes("заверш")
+
+  if (!isFinished) {
+    const endDate = parseDateFlexible(String(activeData["Окончание"] || ""))
+    if (endDate) {
+      const diffDays = Math.floor((Date.now() - endDate.getTime()) / (1000 * 60 * 60 * 24))
+      if (diffDays > 3) {
+        overdueDays = diffDays
+        overduePenalty = Math.max(20, Math.floor(diffDays / 7) * 15)
+      }
+    }
+  }
+
+  const basePoints =
+    seasonsCount * 100 +
+    addonsCount * 30 +
+    referralsCount * 150 +
+    (yandexTask.status === "verified" ? 100 : 0) +
+    (avitoTask.status === "verified" ? 100 : 0) +
+    (siteStatus === "verified" ? 80 : 0)
+
+  const points = Math.max(0, basePoints - debtPenalty - overduePenalty)
+
+  const tier: "Базовый" | "Надёжный" | "VIP" =
+    hasDebt || overdueDays > 14
+      ? "Базовый"
+      : points >= 300
+      ? "VIP"
+      : points >= 150
+      ? "Надёжный"
+      : "Базовый"
+
+  return {
+    points,
+    tier,
+    seasonsCount,
+    addonsCount,
+    referralsCount,
+    debtPenalty,
+    overduePenalty,
+    overdueDays,
+    hasDebt,
+    tasks: {
+      yandex: yandexTask,
+      avito: avitoTask,
+      site: { status: siteStatus },
+    },
+  }
+}
+
 export async function findClientOrdersByPhone(phoneLast10: string): Promise<{
   matchedRows: any[]
   activeOrder: PublicClientCard | null
@@ -161,84 +256,59 @@ export async function findClientOrdersByPhone(phoneLast10: string): Promise<{
   const activeRow = matchedRows.find((r) => !r.is_archived) || matchedRows[0]
   const activeOrder = mapClientRowToPublic(activeRow)
 
-  // Compute server-verified Loyalty & VIP Rating
-  const seasonsCount = matchedRows.length
-  let addonsCount = 0
-  let referralsCount = 0
-  let yandexTask: { status: "idle" | "pending" | "verified" | "rejected"; identifier?: string } = {
-    status: "idle",
-  }
-  let avitoTask: { status: "idle" | "pending" | "verified" | "rejected"; identifier?: string } = {
-    status: "idle",
-  }
-  let siteTask: { status: "idle" | "pending" | "verified" | "rejected"; identifier?: string } = {
-    status: "idle",
-  }
-
-  for (const r of matchedRows) {
-    const d = r.data && typeof r.data === "object" ? r.data : {}
-    if (d["Услуга: Мойка"] === true || d["Услуга: Мойка"] === "Да") addonsCount += 1
-    if (d["Услуга: Упаковка"] === true || d["Услуга: Упаковка"] === "Да") addonsCount += 1
-    if (d["Услуга: Вывоз"] === true || d["Услуга: Вывоз"] === "Да") addonsCount += 1
-
-    const loyaltyData = d.loyalty && typeof d.loyalty === "object" ? d.loyalty : {}
-    if (typeof loyaltyData.addons_count === "number") {
-      addonsCount = Math.max(addonsCount, loyaltyData.addons_count)
-    }
-    if (typeof loyaltyData.referrals_count === "number") {
-      referralsCount = Math.max(referralsCount, loyaltyData.referrals_count)
-    }
-    if (loyaltyData.yandex?.status) yandexTask = loyaltyData.yandex
-    if (loyaltyData.avito?.status) avitoTask = loyaltyData.avito
-    if (loyaltyData.site?.status) siteTask = loyaltyData.site
-  }
-
-  // Also check approved site_reviews in settings for this phoneLast10
+  // Check approved/pending site_reviews in settings
+  let siteReviewsList: any[] = []
   try {
     const revRes = await supabaseAdminFetch("settings?key=eq.site_reviews&select=value")
     if (revRes.ok) {
       const revRows: any[] = await revRes.json()
-      const list: any[] = Array.isArray(revRows?.[0]?.value) ? revRows[0].value : []
-      const myReviews = list.filter((item) => item?.phoneLast10 === phoneLast10)
-      if (myReviews.some((item) => item.status === "approved")) {
-        siteTask = { status: "verified" }
-      } else if (myReviews.some((item) => item.status === "pending")) {
-        siteTask = { status: "pending" }
-      }
+      siteReviewsList = Array.isArray(revRows?.[0]?.value) ? revRows[0].value : []
     }
   } catch {
     // ignore
   }
 
-  const points =
-    seasonsCount * 100 +
-    addonsCount * 30 +
-    referralsCount * 150 +
-    (yandexTask.status === "verified" ? 100 : 0) +
-    (avitoTask.status === "verified" ? 100 : 0) +
-    (siteTask.status === "verified" ? 80 : 0)
+  const getSiteStatus = (p10: string): "idle" | "pending" | "verified" => {
+    const myReviews = siteReviewsList.filter((item) => item?.phoneLast10 === p10)
+    if (myReviews.some((item) => item.status === "approved")) return "verified"
+    if (myReviews.some((item) => item.status === "pending")) return "pending"
+    return "idle"
+  }
 
-  const tier: "Стандарт" | "Привилегия" | "VIP" =
-    points >= 300 ? "VIP" : points >= 150 ? "Привилегия" : "Стандарт"
-  const nextTier: "Привилегия" | "VIP" | null =
-    tier === "Стандарт" ? "Привилегия" : tier === "Привилегия" ? "VIP" : null
-  const pointsToNext =
-    tier === "Стандарт" ? 150 - points : tier === "Привилегия" ? 300 - points : 0
+  const myLoyalty = computeRawLoyaltyForClientRows(matchedRows, getSiteStatus(phoneLast10))
+
+  // Compute percentile across all clients in Supabase (no PII exposed)
+  let percentileBetterThan = 50
+  try {
+    const allRes = await supabaseAdminFetch(
+      "clients?select=phone,status,is_archived,data&limit=500"
+    )
+    if (allRes.ok) {
+      const allRows: any[] = await allRes.json()
+      const grouped = new Map<string, any[]>()
+      for (const r of allRows) {
+        const p = normalizePhoneLast10(r.phone || r.data?.["Телефон"] || "")
+        if (!p) continue
+        if (!grouped.has(p)) grouped.set(p, [])
+        grouped.get(p)!.push(r)
+      }
+      const scores: number[] = []
+      for (const [p, groupRows] of grouped.entries()) {
+        scores.push(computeRawLoyaltyForClientRows(groupRows, getSiteStatus(p)).points)
+      }
+      if (scores.length > 1) {
+        const strictlyLower = scores.filter((s) => s < myLoyalty.points).length
+        percentileBetterThan = Math.round((strictlyLower / (scores.length - 1)) * 100)
+      }
+    }
+  } catch {
+    // keep default 50
+  }
 
   activeOrder.loyalty = {
-    points,
-    tier,
-    nextTier,
-    pointsToNext,
-    seasonsCount,
-    addonsCount,
-    referralsCount,
+    ...myLoyalty,
+    percentileBetterThan,
     refCode: `OS-${phoneLast10.slice(-4)}`,
-    tasks: {
-      yandex: yandexTask,
-      avito: avitoTask,
-      site: siteTask,
-    },
   }
 
   const otherRows = matchedRows.filter((r) => r.id !== activeRow.id)

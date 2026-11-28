@@ -26,6 +26,7 @@ import {
   MessageSquarePlus,
   Check,
   X,
+  Info,
 } from "lucide-react"
 import type { PublicClientCard, PublicHistoryItem } from "@/lib/my-cabinet"
 import { parseDateFlexible } from "@/lib/my-cabinet"
@@ -87,6 +88,7 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
 
   // Loyalty & Review state (from server)
   const [loyalty, setLoyalty] = useState(client.loyalty)
+  const [showRatingInfo, setShowRatingInfo] = useState(false)
 
   // Site review state
   const [showSiteReview, setShowSiteReview] = useState(false)
@@ -662,25 +664,34 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
               </div>
             </div>
 
-            {/* VIP Rating & Tasks Card (Server-verified) */}
+            {/* Индекс доверия (без потолка, с процентилем и штрафами за долги/просрочку) */}
             {loyalty && (
               <div className="bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white rounded-2xl shadow-md p-4 sm:p-5 space-y-4">
-                {/* Header: Tier + Points */}
+                {/* Header: Tier + Info button + Points */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
                     <div className="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-400/30 text-amber-300 flex items-center justify-center flex-shrink-0">
                       <Star className="w-5 h-5 fill-current" />
                     </div>
                     <div>
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <h2 className="font-extrabold text-sm sm:text-base text-white">
-                          Клубный рейтинг
+                          Индекс доверия
                         </h2>
+                        <button
+                          type="button"
+                          onClick={() => setShowRatingInfo((v) => !v)}
+                          className="p-1 rounded-full text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+                          title="Как считается Индекс доверия и что он даёт"
+                          aria-label="Информация об Индексе доверия"
+                        >
+                          <Info className="w-4 h-4" />
+                        </button>
                         <span
                           className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                             loyalty.tier === "VIP"
                               ? "bg-amber-400/25 text-amber-300 border-amber-400/40"
-                              : loyalty.tier === "Привилегия"
+                              : loyalty.tier === "Надёжный"
                               ? "bg-blue-400/25 text-blue-200 border-blue-400/40"
                               : "bg-white/10 text-slate-300 border-white/20"
                           }`}
@@ -689,9 +700,8 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                         </span>
                       </div>
                       <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                        {loyalty.tier === "VIP"
-                          ? "У вас максимальный статус: приоритетная выдача без очереди в пик сезона."
-                          : `До статуса «${loyalty.nextTier}» осталось ${loyalty.pointsToNext} баллов.`}
+                        Выше, чем у <b className="text-white">{loyalty.percentileBetterThan}%</b>{" "}
+                        клиентов сервиса
                       </p>
                     </div>
                   </div>
@@ -700,16 +710,45 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                     <div className="text-xl font-black text-amber-300 leading-none">
                       {loyalty.points}
                     </div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">баллов</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">индекс</div>
                   </div>
                 </div>
 
-                {/* Progress bar to VIP (300 pts) */}
+                {/* Structured Info Panel (toggled via i icon) */}
+                {showRatingInfo && (
+                  <div className="bg-white/10 border border-white/15 rounded-xl p-3.5 text-xs space-y-2.5 leading-relaxed">
+                    <div>
+                      <p className="font-bold text-amber-300 mb-1">📈 Что повышает Индекс:</p>
+                      <ul className="space-y-0.5 text-slate-200">
+                        <li>• Каждый сезон хранения: <b>+100 б.</b></li>
+                        <li>• Доп. услуги (мойка, упаковка, вывоз): <b>+30 б.</b></li>
+                        <li>• Приглашённый друг: <b>+150 б.</b></li>
+                        <li>• Подтверждённый отзыв (сайт / Яндекс / Авито): <b>+80–100 б.</b></li>
+                      </ul>
+                    </div>
+                    <div>
+                      <p className="font-bold text-red-300 mb-1">📉 Что снижает Индекс:</p>
+                      <ul className="space-y-0.5 text-slate-200">
+                        <li>• Текущая задолженность: <b>−50 б.</b></li>
+                        <li>• Просрочка срока хранения: <b>−15 б.</b> за каждую неделю</li>
+                      </ul>
+                    </div>
+                    <div>
+                      <p className="font-bold text-emerald-300 mb-1">🎁 Преимущества:</p>
+                      <ul className="space-y-0.5 text-slate-200">
+                        <li>• <b>Надёжный (150+ б.):</b> приоритетный выбор времени выезда</li>
+                        <li>• <b>👑 VIP (300+ б., без долга и просрочек):</b> выдача и доставка без очереди в пик переобувки</li>
+                      </ul>
+                    </div>
+                  </div>
+                )}
+
+                {/* Percentile Bar + Breakdown */}
                 <div>
                   <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
                     <div
                       className="h-full bg-gradient-to-r from-amber-400 to-amber-300 rounded-full transition-all duration-500"
-                      style={{ width: `${Math.min(100, Math.round((loyalty.points / 300) * 100))}%` }}
+                      style={{ width: `${Math.max(8, loyalty.percentileBetterThan)}%` }}
                     />
                   </div>
                   <div className="grid grid-cols-3 gap-1.5 mt-2.5 text-center">
@@ -726,20 +765,36 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                       <div className="text-[10px] text-slate-400">Рекомендаций</div>
                     </div>
                   </div>
+
+                  {/* Negative patterns warning if any */}
+                  {(loyalty.debtPenalty > 0 || loyalty.overduePenalty > 0) && (
+                    <div className="mt-2.5 bg-red-500/20 border border-red-400/30 rounded-xl px-3 py-2 text-[11px] text-red-200 leading-snug">
+                      ⚠️ <b>Индекс снижен:</b>{" "}
+                      {[
+                        loyalty.debtPenalty > 0 ? `задолженность (−${loyalty.debtPenalty} б.)` : "",
+                        loyalty.overduePenalty > 0
+                          ? `просрочка ${loyalty.overdueDays} дн. (−${loyalty.overduePenalty} б.)`
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                      . Погасите задолженность или продлите хранение для восстановления статуса.
+                    </div>
+                  )}
                 </div>
 
-                {/* Задания на повышение статуса (проверка автоматически по времени без ручных отметок) */}
+                {/* Задания на повышение статуса (проверка автоматически по времени, Яндекс и Авито рядом в 2 колонки) */}
                 <div className="space-y-2 pt-1 border-t border-white/10">
                   <p className="text-[11px] font-semibold text-slate-300">
-                    Задания для повышения статуса (баллы начисляются после публикации):
+                    Задания для роста индекса (начисляются после публикации):
                   </p>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     {/* Yandex Maps */}
                     {loyalty.tasks.yandex.status === "verified" ? (
-                      <div className="py-2.5 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5">
-                        <Check className="w-4 h-4 text-emerald-400" />
-                        <span>Яндекс.Карты (+100 б.)</span>
+                      <div className="py-2.5 px-2 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1 text-center">
+                        <Check className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+                        <span>Яндекс ✓</span>
                       </div>
                     ) : (
                       <a
@@ -747,20 +802,20 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={() => handlePlatformClick("yandex")}
-                        className="py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
+                        className="py-2.5 px-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center justify-center gap-1 shadow-sm active:scale-[0.98] transition-all"
                       >
-                        <Star className="w-3.5 h-3.5 fill-current" />
-                        <span>Яндекс.Карты</span>
-                        <span className="text-[10px] opacity-85">+100 б.</span>
-                        <ExternalLink className="w-3 h-3 opacity-80" />
+                        <Star className="w-3.5 h-3.5 fill-current flex-shrink-0" />
+                        <span>Яндекс</span>
+                        <span className="text-[10px] opacity-85">+100</span>
+                        <ExternalLink className="w-3 h-3 opacity-80 flex-shrink-0" />
                       </a>
                     )}
 
                     {/* Avito */}
                     {loyalty.tasks.avito.status === "verified" ? (
-                      <div className="py-2.5 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5">
-                        <Check className="w-4 h-4 text-emerald-400" />
-                        <span>Авито (+100 б.)</span>
+                      <div className="py-2.5 px-2 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1 text-center">
+                        <Check className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+                        <span>Авито ✓</span>
                       </div>
                     ) : (
                       <a
@@ -768,12 +823,12 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={() => handlePlatformClick("avito")}
-                        className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
+                        className="py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1 shadow-sm active:scale-[0.98] transition-all"
                       >
-                        <Star className="w-3.5 h-3.5 fill-current" />
+                        <Star className="w-3.5 h-3.5 fill-current flex-shrink-0" />
                         <span>Авито</span>
-                        <span className="text-[10px] opacity-85">+100 б.</span>
-                        <ExternalLink className="w-3 h-3 opacity-80" />
+                        <span className="text-[10px] opacity-85">+100</span>
+                        <ExternalLink className="w-3 h-3 opacity-80 flex-shrink-0" />
                       </a>
                     )}
                   </div>
