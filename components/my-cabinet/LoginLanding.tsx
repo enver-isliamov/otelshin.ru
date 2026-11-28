@@ -13,11 +13,10 @@ import {
   Check,
   KeyRound,
   ExternalLink,
-  Phone,
 } from "lucide-react"
 import type { PublicClientCard, PublicHistoryItem } from "@/lib/my-cabinet"
 import { TelegramIcon, WhatsAppIcon, MaxIcon } from "@/components/icons"
-import { CALL_PHONE, CALL_PHONE_RAW, MAX_URL, getWhatsAppUrl } from "@/lib/contacts"
+import { MAX_URL, getWhatsAppUrl } from "@/lib/contacts"
 
 interface LoginLandingProps {
   initialError?: string
@@ -357,30 +356,27 @@ export default function LoginLanding({
         <div className="h-10 bg-gradient-to-b from-transparent to-[#f0f2f5]/85 pointer-events-none" />
         <div className="bg-white rounded-t-[30px] shadow-[0_-10px_40px_rgba(0,0,0,0.1)] p-5 sm:p-6 pb-7 border-t border-gray-200/70">
           <div className="max-w-md mx-auto">
-            <div className="text-center mb-3">
-              <p className="text-[11px] text-[#606770] font-medium leading-tight">
-                {status === "not_found"
-                  ? "Хотите стать клиентом сервиса «Отель Шин»?"
-                  : "Защищённый вход в Личный кабинет «Отель Шин»"}
+            <div className="text-center mb-3.5">
+              <p className="text-xs text-[#606770] font-medium">
+                Личный кабинет «Отель Шин»
               </p>
-              <p className="text-sm font-semibold text-[#1c1e21] mt-0.5">
+              <p className="text-base font-bold text-[#1c1e21] mt-0.5">
                 {status === "waiting_tg"
-                  ? "Подтвердите номер в Telegram-боте"
+                  ? "Подтвердите номер в Telegram"
                   : status === "not_found"
-                  ? "Оставить заявку на сезонное хранение"
+                  ? "Номер не найден в базе"
                   : mode === "telegram"
-                  ? "Войдите в 1 клик через Telegram"
-                  : "Вход по телефону и коду доступа"}
+                  ? "Вход для клиентов"
+                  : "Вход по телефону и коду"}
               </p>
             </div>
 
             {status === "waiting_tg" ? (
               <div className="space-y-3 text-center">
                 <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 flex flex-col items-center gap-2">
-                  <div className="w-8 h-8 border-3 border-sky-200 border-t-sky-500 rounded-full animate-spin" />
+                  <div className="w-7 h-7 border-3 border-sky-200 border-t-sky-500 rounded-full animate-spin" />
                   <p className="text-xs text-[#1c1e21] font-medium leading-relaxed">
-                    Нажмите <b>«📱 Подтвердить мой номер»</b> в открывшемся боте Telegram, затем
-                    просто вернитесь в этот браузер.
+                    Нажмите <b>«📱 Подтвердить мой номер»</b> в боте и вернитесь в браузер.
                   </p>
                 </div>
 
@@ -391,7 +387,7 @@ export default function LoginLanding({
                   className="w-full bg-sky-500 hover:bg-sky-600 text-white font-bold text-sm py-3 rounded-2xl shadow-md flex items-center justify-center gap-2 transition-all"
                 >
                   <TelegramIcon className="w-4 h-4" />
-                  <span>Открыть Telegram-бота</span>
+                  <span>Открыть Telegram</span>
                   <ExternalLink className="w-3.5 h-3.5 opacity-80" />
                 </a>
 
@@ -403,14 +399,13 @@ export default function LoginLanding({
                   }}
                   className="w-full text-xs text-[#606770] hover:text-[#1c1e21] py-1.5 font-medium"
                 >
-                  Отмена / выбрать другой способ
+                  Отмена
                 </button>
               </div>
             ) : status === "not_found" ? (
               <div className="space-y-2.5">
                 <div className="text-center text-amber-900 text-xs font-medium p-2.5 rounded-xl bg-amber-50 border border-amber-200 leading-snug">
-                  По вашему номеру Telegram{" "}
-                  {notFoundPhone ? <b>(+7{notFoundPhone})</b> : ""} договор не найден.
+                  Договор на номер {notFoundPhone ? <b>+7{notFoundPhone}</b> : "из Telegram"} не найден.
                 </div>
                 <button
                   type="button"
@@ -418,7 +413,7 @@ export default function LoginLanding({
                   className="w-full bg-green-600 text-white font-bold text-sm sm:text-base py-3.5 rounded-2xl shadow-lg shadow-green-600/25 hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
                 >
                   <Check className="w-5 h-5 text-white stroke-[3]" />
-                  <span>Я новый клиент — оставить заявку</span>
+                  <span>Оставить заявку на хранение</span>
                 </button>
                 <button
                   type="button"
@@ -431,7 +426,7 @@ export default function LoginLanding({
                   className="w-full bg-blue-50 hover:bg-blue-100 text-[#007bff] font-semibold text-xs sm:text-sm py-3 rounded-2xl border border-blue-200 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5"
                 >
                   <KeyRound className="w-4 h-4" />
-                  <span>У меня уже есть договор на другой номер</span>
+                  <span>Договор на другой номер</span>
                 </button>
                 <button
                   type="button"
@@ -441,7 +436,7 @@ export default function LoginLanding({
                   }}
                   className="w-full text-xs text-[#606770] py-1 font-medium"
                 >
-                  ← Вернуться назад
+                  ← Назад
                 </button>
               </div>
             ) : mode === "telegram" ? (
@@ -460,7 +455,7 @@ export default function LoginLanding({
                 >
                   <TelegramIcon className="w-5 h-5" />
                   <span>
-                    {status === "submitting" ? "Подготовка..." : "Войти в 1 клик через Telegram"}
+                    {status === "submitting" ? "Подготовка..." : "Войти через Telegram"}
                   </span>
                 </button>
 
@@ -472,10 +467,10 @@ export default function LoginLanding({
                       setError("")
                       setStatus("idle")
                     }}
-                    className="text-xs font-semibold text-[#007bff] hover:underline flex items-center gap-1 text-center"
+                    className="text-xs font-semibold text-[#007bff] hover:underline flex items-center gap-1.5"
                   >
                     <KeyRound className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span>Нет Telegram или договор на другой номер? Войти по коду</span>
+                    <span>Войти по телефону и коду</span>
                   </button>
                 </div>
               </div>
@@ -508,7 +503,7 @@ export default function LoginLanding({
                     onChange={(e) =>
                       setAccessCode(e.target.value.replace(/\D/g, "").slice(0, 6))
                     }
-                    placeholder="6-значный код"
+                    placeholder="Код (6 цифр)"
                     className="w-full px-3 py-2.5 bg-[#f0f2f5] border border-gray-200 focus:border-[#007bff] rounded-xl text-sm font-bold tracking-widest text-center text-[#1c1e21] focus:outline-none"
                     inputMode="numeric"
                   />
@@ -525,40 +520,32 @@ export default function LoginLanding({
                   disabled={status === "submitting"}
                   className="w-full bg-[#007bff] text-white font-bold text-base py-3 rounded-2xl shadow-md active:scale-[0.98] transition-all disabled:opacity-50"
                 >
-                  {status === "submitting" ? "Проверяем..." : "Войти по коду"}
+                  {status === "submitting" ? "Проверяем..." : "Войти"}
                 </button>
 
-                {/* Запросить ссылку в WhatsApp / MAX / Позвонить */}
+                {/* Запросить ссылку в WhatsApp / MAX */}
                 <div className="pt-1">
                   <p className="text-[11px] text-[#606770] text-center mb-1.5">
-                    Нет кода? Получите персональную ссылку за 1 минуту:
+                    Нет кода? Запросить ссылку доступа:
                   </p>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-2 gap-2">
                     <a
                       href={getWhatsAppUrl(requestLinkMessage)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
+                      className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
                     >
-                      <WhatsAppIcon className="w-3.5 h-3.5" />
+                      <WhatsAppIcon className="w-4 h-4" />
                       <span>WhatsApp</span>
                     </a>
                     <a
                       href={MAX_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
+                      className="py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
                     >
-                      <MaxIcon className="w-3.5 h-3.5" />
+                      <MaxIcon className="w-4 h-4" />
                       <span>MAX</span>
-                    </a>
-                    <a
-                      href={`tel:${CALL_PHONE_RAW}`}
-                      title={`Позвонить: ${CALL_PHONE}`}
-                      className="py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
-                    >
-                      <Phone className="w-3.5 h-3.5" />
-                      <span>Звонок</span>
                     </a>
                   </div>
                 </div>
@@ -573,7 +560,7 @@ export default function LoginLanding({
                     }}
                     className="text-xs font-medium text-[#606770] hover:text-[#1c1e21]"
                   >
-                    ← Вернуться ко входу через Telegram
+                    ← Войти через Telegram
                   </button>
                 </div>
               </form>

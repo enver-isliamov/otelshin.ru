@@ -141,7 +141,7 @@ export async function POST(request: NextRequest) {
 
           await sendTelegramMessage(
             chatId,
-            "ℹ️ По вашему номеру Telegram активный договор не найден.\n\nВернитесь в браузер на my.otelshin.ru — там вы можете:\n• оставить заявку как новый клиент в 1 клик;\n• или войти по другому номеру, если договор оформлен на него.",
+            "ℹ️ По вашему номеру Telegram активный договор не найден.\n\nВернитесь в браузер на my.otelshin.ru — там можно оставить заявку на хранение или войти по другому номеру договора.",
             { remove_keyboard: true }
           )
           return NextResponse.json({ ok: true })
