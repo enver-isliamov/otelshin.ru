@@ -2,10 +2,8 @@ import type React from "react"
 import type { Metadata, Viewport } from "next"
 import { Inter } from "next/font/google"
 import "./globals.css"
-import Header from "@/components/header"
-import Footer from "@/components/footer"
-import MobileBottomNav from "@/components/mobile-bottom-nav"
 import MetrikaTracker from "@/components/metrika-tracker"
+import SiteShell from "@/components/site-shell"
 
 const inter = Inter({ subsets: ["latin", "cyrillic"] })
 
@@ -192,14 +190,9 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`${inter.className} pb-16 md:pb-0`}>
+      <body className={inter.className}>
         <MetrikaTracker />
-        <Header />
-        <main>{children}</main>
-        <div className="hidden md:block">
-          <Footer />
-        </div>
-        <MobileBottomNav />
+        <SiteShell>{children}</SiteShell>
 
         {/* Yandex.Metrika counter */}
         <script
