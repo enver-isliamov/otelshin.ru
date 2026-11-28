@@ -98,15 +98,7 @@ export default function LoginLanding({
     }
   }
 
-  const handleStartTelegramAuth = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const cleanDigits = getCleanPhone()
-    if (cleanDigits.length > 0 && cleanDigits.length < 10) {
-      setError("Введите номер телефона полностью или оставьте поле пустым")
-      setStatus("error")
-      return
-    }
-
+  const handleStartTelegramAuth = async () => {
     setError("")
     setStatus("submitting")
     stopPolling()
@@ -115,7 +107,7 @@ export default function LoginLanding({
       const res = await fetch("/api/my/tg-session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: cleanDigits ? `+7${cleanDigits}` : "" }),
+        body: JSON.stringify({}),
       })
       const data = await res.json()
 
@@ -140,14 +132,9 @@ export default function LoginLanding({
             onAuthorized(pollData.activeOrder, pollData.historyOrders || [])
           } else if (pollData.status === "not_found") {
             stopPolling()
-            setNotFoundPhone(pollData.phoneLast10 || cleanDigits)
-            if (pollData.phoneLast10 && !cleanDigits) {
-              setPhone(pollData.phoneLast10)
-            }
+            setNotFoundPhone(pollData.phoneLast10 || "")
             setStatus("not_found")
-            setError(
-              "Номер подтверждён, но активный договор не найден в базе. Вы можете оставить заявку на хранение!"
-            )
+            setError("")
           } else if (pollData.status === "mismatch") {
             stopPolling()
             setMode("code")
@@ -421,18 +408,30 @@ export default function LoginLanding({
               </div>
             ) : status === "not_found" ? (
               <div className="space-y-2.5">
-                {error && (
-                  <div className="text-center text-amber-800 text-xs font-medium p-2.5 rounded-xl bg-amber-50 border border-amber-200">
-                    {error}
-                  </div>
-                )}
+                <div className="text-center text-amber-900 text-xs font-medium p-2.5 rounded-xl bg-amber-50 border border-amber-200 leading-snug">
+                  По вашему номеру Telegram{" "}
+                  {notFoundPhone ? <b>(+7{notFoundPhone})</b> : ""} договор не найден.
+                </div>
                 <button
                   type="button"
                   onClick={handleLeadClick}
-                  className="w-full bg-green-600 text-white font-bold text-base py-3.5 rounded-2xl shadow-lg shadow-green-600/30 hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+                  className="w-full bg-green-600 text-white font-bold text-sm sm:text-base py-3.5 rounded-2xl shadow-lg shadow-green-600/25 hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
                 >
                   <Check className="w-5 h-5 text-white stroke-[3]" />
-                  <span>Оставить заявку на хранение</span>
+                  <span>Я новый клиент — оставить заявку</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("code")
+                    setStatus("idle")
+                    setError("")
+                    setPhone("")
+                  }}
+                  className="w-full bg-blue-50 hover:bg-blue-100 text-[#007bff] font-semibold text-xs sm:text-sm py-3 rounded-2xl border border-blue-200 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5"
+                >
+                  <KeyRound className="w-4 h-4" />
+                  <span>У меня уже есть договор на другой номер</span>
                 </button>
                 <button
                   type="button"
@@ -440,39 +439,13 @@ export default function LoginLanding({
                     setStatus("idle")
                     setError("")
                   }}
-                  className="w-full text-xs text-[#606770] py-1.5 font-medium"
+                  className="w-full text-xs text-[#606770] py-1 font-medium"
                 >
-                  ← Попробовать другой номер
+                  ← Вернуться назад
                 </button>
               </div>
             ) : mode === "telegram" ? (
-              <form onSubmit={handleStartTelegramAuth} className="space-y-3">
-                <div className="relative group">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                    <span className="text-[#606770] group-focus-within:text-[#007bff] transition-colors font-semibold text-base">
-                      +7
-                    </span>
-                  </div>
-                  <input
-                    type="tel"
-                    value={formatDisplayPhone(phone)}
-                    onChange={(e) => {
-                      const val = e.target.value
-                        .replace(/^(\+7|8)/, "")
-                        .replace(/\D/g, "")
-                        .slice(0, 10)
-                      setPhone(val)
-                      if (status === "error") {
-                        setStatus("idle")
-                        setError("")
-                      }
-                    }}
-                    placeholder="(999) 000-00-00"
-                    className="w-full pl-12 pr-4 py-3 bg-[#f0f2f5] border-2 border-transparent focus:border-[#007bff] rounded-2xl text-lg font-bold tracking-wide text-[#1c1e21] placeholder-[#606770]/45 focus:outline-none transition-all"
-                    inputMode="numeric"
-                  />
-                </div>
-
+              <div className="space-y-3">
                 {error && (
                   <div className="text-center text-red-600 text-xs font-medium p-2.5 rounded-xl bg-red-50 border border-red-200">
                     {error}
@@ -480,13 +453,14 @@ export default function LoginLanding({
                 )}
 
                 <button
-                  type="submit"
+                  type="button"
+                  onClick={handleStartTelegramAuth}
                   disabled={status === "submitting"}
-                  className="w-full bg-sky-500 hover:bg-sky-600 text-white font-bold text-base py-3.5 rounded-2xl shadow-lg shadow-sky-500/25 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="w-full bg-sky-500 hover:bg-sky-600 text-white font-bold text-base py-4 rounded-2xl shadow-lg shadow-sky-500/25 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   <TelegramIcon className="w-5 h-5" />
                   <span>
-                    {status === "submitting" ? "Подготовка..." : "Войти через Telegram"}
+                    {status === "submitting" ? "Подготовка..." : "Войти в 1 клик через Telegram"}
                   </span>
                 </button>
 
@@ -498,13 +472,13 @@ export default function LoginLanding({
                       setError("")
                       setStatus("idle")
                     }}
-                    className="text-xs font-semibold text-[#007bff] hover:underline flex items-center gap-1"
+                    className="text-xs font-semibold text-[#007bff] hover:underline flex items-center gap-1 text-center"
                   >
-                    <KeyRound className="w-3.5 h-3.5" />
-                    Нет Telegram? Войти по коду / ссылке
+                    <KeyRound className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span>Нет Telegram или договор на другой номер? Войти по коду</span>
                   </button>
                 </div>
-              </form>
+              </div>
             ) : (
               <form onSubmit={handleCodeLogin} className="space-y-2.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
