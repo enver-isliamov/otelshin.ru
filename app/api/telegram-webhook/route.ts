@@ -140,8 +140,8 @@ const CABINET_INLINE_MARKUP = {
       },
     ],
     [
-      { text: "🌐 Открыть в браузере", url: "https://my.otelshin.ru" },
-      { text: "💬 Служба заботы", url: "https://t.me/EnrikeTomas" },
+      { text: "🌐 Личный кабинет", url: "https://my.otelshin.ru" },
+      { text: "⭐ Оставить отзыв", callback_data: "show_reviews" },
     ],
     [
       { text: "💰 Тарифы", callback_data: "show_tariffs" },
@@ -154,28 +154,38 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
 
-    // 0. Обработка нажатий на inline-кнопки (callback_query)
+    // 0. Обработка нажатий на inline-кнопки (callback_query) — обновляем текущее сообщение!
     if (body.callback_query) {
       const cq = body.callback_query
       const chatId = cq.message?.chat?.id
+      const messageId: number | undefined = cq.message?.message_id
       const data = String(cq.data || "")
 
-      await answerCallbackQuery(cq.id)
+      if (data === "refresh_cabinet") {
+        await answerCallbackQuery(cq.id, "✅ Данные обновлены")
+      } else {
+        await answerCallbackQuery(cq.id)
+      }
 
       if (!chatId) return NextResponse.json({ ok: true })
 
       if (data === "show_menu") {
-        await sendStartMenu(chatId, escapeHtml(cq.from?.first_name || "друг"))
+        await sendStartMenu(chatId, escapeHtml(cq.from?.first_name || "друг"), messageId)
         return NextResponse.json({ ok: true })
       }
 
       if (data === "show_tariffs") {
-        await sendTariffsMessage(chatId)
+        await sendTariffsMessage(chatId, messageId)
+        return NextResponse.json({ ok: true })
+      }
+
+      if (data === "show_reviews") {
+        await sendReviewsMessage(chatId, messageId)
         return NextResponse.json({ ok: true })
       }
 
       if (data === "refresh_cabinet" || data === "show_cabinet") {
-        await sendCabinetCardByChatId(chatId)
+        await sendCabinetCardByChatId(chatId, messageId)
         return NextResponse.json({ ok: true })
       }
 
@@ -471,7 +481,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-async function sendStartMenu(chatId: number | string, userName: string) {
+async function sendStartMenu(chatId: number | string, userName: string, messageId?: number) {
   const blocks = [
     {
       type: "paragraph",
@@ -516,16 +526,17 @@ async function sendStartMenu(chatId: number | string, userName: string) {
         { text: "💰 Тарифы", callback_data: "show_tariffs" },
       ],
       [
-        { text: "🌐 Сайт", url: "https://www.otelshin.ru" },
+        { text: "⭐ Оставить отзыв", callback_data: "show_reviews" },
         { text: "💬 Менеджер", url: "https://t.me/EnrikeTomas" },
       ],
+      [{ text: "🌐 Перейти на сайт", url: "https://www.otelshin.ru" }],
     ],
   }
 
-  await sendRichOrFallback(chatId, blocks, fallbackHtml, markup)
+  await sendOrEditMessage(chatId, blocks, fallbackHtml, markup, messageId)
 }
 
-async function sendTariffsMessage(chatId: number | string) {
+async function sendTariffsMessage(chatId: number | string, messageId?: number) {
   const blocks = [
     { type: "paragraph", text: "💰 Тарифы хранения и ухода — ОТЕЛЬШИН" },
     {
@@ -561,47 +572,177 @@ async function sendTariffsMessage(chatId: number | string) {
           style: "primary",
         },
       ],
-      [{ text: "‹ Меню", callback_data: "show_menu" }],
+      [
+        { text: "📦 Мои шины", callback_data: "show_cabinet" },
+        { text: "‹ Меню", callback_data: "show_menu" },
+      ],
     ],
   }
 
-  await sendRichOrFallback(chatId, blocks, fallbackHtml, markup)
+  await sendOrEditMessage(chatId, blocks, fallbackHtml, markup, messageId)
 }
 
-async function sendCabinetCardByChatId(chatId: number | string) {
+async function sendReviewsMessage(chatId: number | string, messageId?: number) {
+  const blocks = [
+    { type: "paragraph", text: "⭐ Бонус 100 ₽ за ваш отзыв — ОТЕЛЬШИН" },
+    {
+      type: "paragraph",
+      text: "Оставьте честный отзыв о нашем сервисе на удобной площадке — и получите скидку 100 ₽ при продлении или на детейлинг-мойку колёс!",
+    },
+    {
+      type: "table",
+      is_bordered: true,
+      is_striped: true,
+      cells: [
+        [{ text: "Площадка" }, { text: "Что даёт" }],
+        [{ text: "Яндекс.Карты" }, { text: "Быстрая оценка 5★" }],
+        [{ text: "Авито" }, { text: "Отзыв в профиле" }],
+        [{ text: "Личный кабинет" }, { text: "Форма отзыва на сайте" }],
+      ],
+    },
+  ]
+
+  const fallbackHtml =
+    `⭐ <b>Бонус 100 ₽ за ваш отзыв — ОТЕЛЬШИН</b>\n\n` +
+    `Оставьте честный отзыв о нашем сервисе на удобной площадке — подарим скидку 100 ₽ при продлении или на детейлинг-мойку колёс!`
+
+  const markup = {
+    inline_keyboard: [
+      [
+        {
+          text: "⭐ Отзыв на Яндекс.Картах",
+          url: "https://yandex.ru/maps/org/otelshin/182638846687/reviews/",
+          style: "primary",
+        },
+      ],
+      [
+        {
+          text: "⭐ Отзыв на Авито",
+          url: "https://www.avito.ru/user/f5333f68f84b96684bfae47e7d8f63e3/profile?src=sharing",
+        },
+        { text: "🌐 На сайте (ЛК)", url: "https://my.otelshin.ru" },
+      ],
+      [
+        { text: "📦 Мои шины", callback_data: "show_cabinet" },
+        { text: "‹ Меню", callback_data: "show_menu" },
+      ],
+    ],
+  }
+
+  await sendOrEditMessage(chatId, blocks, fallbackHtml, markup, messageId)
+}
+
+async function sendCabinetCardByChatId(chatId: number | string, messageId?: number) {
   const byChatRes = await supabaseAdminFetch(
     `clients?or=(chat_id.eq.${encodeURIComponent(String(chatId))},data->>Chat ID.eq.${encodeURIComponent(String(chatId))})&select=id,contract,name,phone,status,is_archived,car_number,address,chat_id,data&order=created_at.desc`
   )
   const byChatRows: any[] = byChatRes.ok ? await byChatRes.json() : []
 
   if (byChatRows.length === 0) {
-    await sendTelegramHtml(
-      chatId,
-      `ℹ️ Ваш Telegram пока не привязан к договору.\n\nВойдите на сайте <a href="https://my.otelshin.ru">my.otelshin.ru</a> через Telegram — привязка произойдёт автоматически.`,
+    const blocks = [
+      { type: "paragraph", text: "🔑 Личный кабинет — ОТЕЛЬШИН" },
       {
-        inline_keyboard: [
-          [
-            {
-              text: "🔑 Войти в личный кабинет",
-              url: "https://my.otelshin.ru",
-              style: "primary",
-            },
-          ],
-          [{ text: "‹ Меню", callback_data: "show_menu" }],
+        type: "paragraph",
+        text: "Ваш Telegram пока не привязан к договору. Войдите через сайт my.otelshin.ru — привязка произойдёт автоматически.",
+      },
+    ]
+    const fallbackHtml = `ℹ️ Ваш Telegram пока не привязан к договору.\n\nВойдите на сайте <a href="https://my.otelshin.ru">my.otelshin.ru</a> через Telegram — привязка произойдёт автоматически.`
+    const markup = {
+      inline_keyboard: [
+        [
+          {
+            text: "🔑 Войти в личный кабинет",
+            url: "https://my.otelshin.ru",
+            style: "primary",
+          },
         ],
-      }
-    )
+        [{ text: "‹ Меню", callback_data: "show_menu" }],
+      ],
+    }
+    await sendOrEditMessage(chatId, blocks, fallbackHtml, markup, messageId)
     return
   }
 
   const activeRow = byChatRows.find((r) => !r.is_archived) || byChatRows[0]
   const card = mapClientRowToPublic(activeRow)
-  await sendRichOrFallback(
+  await sendOrEditMessage(
     chatId,
     buildClientRichBlocks(card),
     buildClientFallbackHtml(card),
-    CABINET_INLINE_MARKUP
+    CABINET_INLINE_MARKUP,
+    messageId
   )
+}
+
+async function sendOrEditMessage(
+  chatId: number | string,
+  blocks: any[],
+  fallbackHtml: string,
+  replyMarkup?: Record<string, unknown>,
+  messageId?: number
+) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN
+  if (!botToken) return
+
+  if (messageId) {
+    // 1. Попытка обновить текущее сообщение как Rich Message
+    try {
+      const richEditPayload: Record<string, unknown> = {
+        chat_id: chatId,
+        message_id: messageId,
+        rich_message: { blocks },
+      }
+      if (replyMarkup) richEditPayload.reply_markup = replyMarkup
+
+      const res = await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(richEditPayload),
+      })
+      if (res.ok) return
+      const errText = await res.text()
+      if (errText.includes("message is not modified")) return
+    } catch {
+      // fall through to HTML edit
+    }
+
+    // 2. Fallback на editMessageText (HTML)
+    try {
+      const editHtml = async (markup?: Record<string, unknown>) => {
+        const p: Record<string, unknown> = {
+          chat_id: chatId,
+          message_id: messageId,
+          text: fallbackHtml,
+          parse_mode: "HTML",
+          disable_web_page_preview: true,
+        }
+        if (markup) p.reply_markup = markup
+        return fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(p),
+        })
+      }
+
+      const res = await editHtml(replyMarkup)
+      if (res.ok) return
+      const errText = await res.text()
+      if (errText.includes("message is not modified")) return
+
+      if (replyMarkup) {
+        const stripped = JSON.parse(JSON.stringify(replyMarkup))
+        for (const row of stripped.inline_keyboard || []) {
+          for (const btn of row) delete btn.style
+        }
+        const res2 = await editHtml(stripped)
+        if (res2.ok) return
+      }
+    } catch {
+      // fall through to sendRichOrFallback
+    }
+  }
+
+  await sendRichOrFallback(chatId, blocks, fallbackHtml, replyMarkup)
 }
 
 async function sendRichOrFallback(
@@ -686,14 +827,16 @@ async function sendTelegramHtml(
   }
 }
 
-async function answerCallbackQuery(callbackQueryId: string) {
+async function answerCallbackQuery(callbackQueryId: string, text?: string) {
   const botToken = process.env.TELEGRAM_BOT_TOKEN
   if (!botToken) return
   try {
+    const payload: Record<string, unknown> = { callback_query_id: callbackQueryId }
+    if (text) payload.text = text
     await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ callback_query_id: callbackQueryId }),
+      body: JSON.stringify(payload),
     })
   } catch {
     // ignore
