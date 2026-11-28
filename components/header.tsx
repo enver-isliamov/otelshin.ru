@@ -127,18 +127,6 @@ export default function Header() {
 
           {/* Mobile Actions: Phone + Messengers (Strictly no horizontal overflow) */}
           <div className="md:hidden flex items-center space-x-1 sm:space-x-1.5 flex-shrink-0">
-            {/* LK Mobile */}
-            <a
-              href={LK_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => reachGoal(GOAL_LK_CLICK, { location: "header_mobile" })}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0 transition-transform active:scale-95 border border-blue-200"
-              title="Личный кабинет"
-            >
-              <User className="w-3.5 h-3.5" />
-            </a>
-
             <a
               href={`tel:${CALL_PHONE_RAW}`}
               onClick={() => reachGoal(GOAL_PHONE_CLICK, { location: "header_mobile" })}

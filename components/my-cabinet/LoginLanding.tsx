@@ -13,6 +13,7 @@ import {
   Check,
   KeyRound,
   ExternalLink,
+  Circle,
 } from "lucide-react"
 import type { PublicClientCard, PublicHistoryItem } from "@/lib/my-cabinet"
 import { TelegramIcon, WhatsAppIcon, MaxIcon } from "@/components/icons"
@@ -237,10 +238,20 @@ export default function LoginLanding({
         <div className="relative pt-12 pb-6 px-6 text-center">
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-64 bg-gradient-to-b from-blue-500/10 to-transparent rounded-b-[50px] pointer-events-none" />
           <div className="relative z-10 flex flex-col items-center">
-            <h1 className="text-3xl font-extrabold text-[#1c1e21] mb-2 leading-tight mt-2">
-              Отель Шин
-            </h1>
-            <p className="text-lg font-bold text-[#007bff] mb-3">
+            <div className="flex items-center space-x-3 mb-3 mt-1">
+              <div className="w-11 h-11 bg-gradient-to-br from-blue-600 to-blue-700 rounded-xl flex items-center justify-center shadow-md transform rotate-12">
+                <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center transform -rotate-12">
+                  <Circle className="w-5 h-5 text-blue-600" />
+                </div>
+              </div>
+              <h1 className="text-3xl font-black tracking-tight whitespace-nowrap">
+                <span className="bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+                  ОТЕЛЬ
+                </span>
+                <span className="text-gray-900">ШИН</span>
+              </h1>
+            </div>
+            <p className="text-lg font-bold text-[#007bff] mb-2">
               Ваш балкон для отдыха, а не для шин.
             </p>
             <p className="text-[#606770] text-base leading-snug max-w-[300px]">
