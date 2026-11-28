@@ -84,6 +84,21 @@ function buildClientRows(client: PublicClientCard): Array<[string, string]> {
     }
   }
 
+  if (client.loyalty) {
+    rows.push([
+      "Индекс доверия",
+      `${client.loyalty.points} б. • ${client.loyalty.tier} (выше ${client.loyalty.percentileBetterThan}% клиентов)`,
+    ])
+    const penalties: string[] = []
+    if (client.loyalty.debtPenalty > 0) penalties.push(`долг −${client.loyalty.debtPenalty} б.`)
+    if (client.loyalty.overduePenalty > 0) {
+      penalties.push(`просрочка ${client.loyalty.overdueDays} дн. (−${client.loyalty.overduePenalty} б.)`)
+    }
+    if (penalties.length > 0) {
+      rows.push(["Снижение индекса", penalties.join(", ")])
+    }
+  }
+
   return rows
 }
 
@@ -189,6 +204,26 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: true })
       }
 
+      if (data.startsWith("admin_clients:") && ADMIN_CHAT_IDS.has(String(chatId))) {
+        const page = Math.max(0, Number.parseInt(data.split(":")[1] || "0", 10) || 0)
+        await sendAdminClientsList(chatId, page, messageId)
+        return NextResponse.json({ ok: true })
+      }
+
+      if (data.startsWith("admin_view_client:") && ADMIN_CHAT_IDS.has(String(chatId))) {
+        const [, phoneLast10, pageRaw] = data.split(":")
+        const page = Math.max(0, Number.parseInt(pageRaw || "0", 10) || 0)
+        await sendAdminClientCard(chatId, phoneLast10, page, messageId)
+        return NextResponse.json({ ok: true })
+      }
+
+      if (data.startsWith("admin_view_row:") && ADMIN_CHAT_IDS.has(String(chatId))) {
+        const [, rowId, pageRaw] = data.split(":")
+        const page = Math.max(0, Number.parseInt(pageRaw || "0", 10) || 0)
+        await sendAdminClientCardByRowId(chatId, rowId, page, messageId)
+        return NextResponse.json({ ok: true })
+      }
+
       if (
         (data.startsWith("approve_review:") || data.startsWith("reject_review:")) &&
         ADMIN_CHAT_IDS.has(String(chatId))
@@ -269,7 +304,7 @@ export async function POST(request: NextRequest) {
         const msgText = isApprove
           ? `✅ <b>Отзыв на ${platformLabel} подтверждён!</b>\nКлиенту ${escapeHtml(
               activeOrder?.name || phoneLast10
-            )} начислено +100 баллов рейтинга.`
+            )} начислено +100 б. к Индексу доверия.`
           : `❌ <b>Отзыв на ${platformLabel} отклонён</b> (${escapeHtml(
               activeOrder?.name || phoneLast10
             )}).`
@@ -458,7 +493,8 @@ export async function POST(request: NextRequest) {
         })
 
         const activeRow = matchedRows.find((r) => !r.is_archived) || matchedRows[0]
-        const card = mapClientRowToPublic(activeRow)
+        const { activeOrder: fullOrder } = await findClientOrdersByPhone(resolvedPhoneLast10)
+        const card = fullOrder || mapClientRowToPublic(activeRow)
         await sendTelegramHtml(
           chatId,
           "✅ <b>Номер подтверждён!</b> Вернитесь в браузер — личный кабинет уже открыт.",
@@ -588,7 +624,7 @@ export async function POST(request: NextRequest) {
           chatId,
           `🤝 <b>Рекомендация засчитана!</b>\nКлиент: <b>${escapeHtml(
             activeOrder.name
-          )}</b>\nВсего рекомендаций: <b>${prevRefs + 1}</b> (+150 баллов к рейтингу).`
+          )}</b>\nВсего рекомендаций: <b>${prevRefs + 1}</b> (+150 б. к Индексу доверия).`
         )
         return NextResponse.json({ ok: true })
       }
@@ -602,10 +638,15 @@ export async function POST(request: NextRequest) {
       // 5. Команда /start
       if (text === "/start") {
         await sendStartMenu(chatId, userName)
+      } else if (text === "/clients" && ADMIN_CHAT_IDS.has(String(chatId))) {
+        await sendAdminClientsList(chatId, 0)
       } else if (text === "/help") {
+        const isAdmin = ADMIN_CHAT_IDS.has(String(chatId))
         await sendTelegramHtml(
           chatId,
-          `📋 <b>Помощь — ОТЕЛЬШИН</b>\n\n<b>Команды:</b>\n/start — Главное меню\n/cabinet — Карточка моих шин\n/tariffs — Тарифы\n\n📞 Телефон: <code>+7 (979) 066-20-89</code>\n🕒 Ежедневно: 9:00 – 21:00`
+          `📋 <b>Помощь — ОТЕЛЬШИН</b>\n\n<b>Команды:</b>\n/start — Главное меню\n/cabinet — Карточка моих шин\n/tariffs — Тарифы${
+            isAdmin ? `\n/clients — Список всех клиентов (Админ)\n/link +7... — Ссылка и код в ЛК\n/ref +7... — Засчитать рекомендацию` : ""
+          }\n\n📞 Телефон: <code>+7 (979) 066-20-89</code>\n🕒 Ежедневно: 9:00 – 21:00`
         )
       } else if (text === "/tariffs") {
         await sendTariffsMessage(chatId)
@@ -650,26 +691,32 @@ async function sendStartMenu(chatId: number | string, userName: string, messageI
     `<b>Телефон:</b> <code>+7 (979) 066-20-89</code>\n` +
     `<b>Режим работы:</b> 09:00 – 21:00`
 
-  const markup = {
-    inline_keyboard: [
-      [
-        {
-          text: "🔑 Личный кабинет",
-          url: "https://my.otelshin.ru",
-          style: "primary",
-        },
-      ],
-      [
-        { text: "📦 Мои шины", callback_data: "show_cabinet" },
-        { text: "💰 Тарифы", callback_data: "show_tariffs" },
-      ],
-      [
-        { text: "⭐ Оставить отзыв", callback_data: "show_reviews" },
-        { text: "💬 Менеджер", url: "https://t.me/EnrikeTomas" },
-      ],
-      [{ text: "🌐 Перейти на сайт", url: "https://www.otelshin.ru" }],
+  const inlineKeyboard: Array<Array<Record<string, unknown>>> = [
+    [
+      {
+        text: "🔑 Личный кабинет",
+        url: "https://my.otelshin.ru",
+        style: "primary",
+      },
     ],
+    [
+      { text: "📦 Мои шины", callback_data: "show_cabinet" },
+      { text: "💰 Тарифы", callback_data: "show_tariffs" },
+    ],
+    [
+      { text: "⭐ Оставить отзыв", callback_data: "show_reviews" },
+      { text: "💬 Менеджер", url: "https://t.me/EnrikeTomas" },
+    ],
+    [{ text: "🌐 Перейти на сайт", url: "https://www.otelshin.ru" }],
+  ]
+
+  if (ADMIN_CHAT_IDS.has(String(chatId))) {
+    inlineKeyboard.push([
+      { text: "👥 Все клиенты (Админ)", callback_data: "admin_clients:0" },
+    ])
   }
+
+  const markup = { inline_keyboard: inlineKeyboard }
 
   await sendOrEditMessage(chatId, blocks, fallbackHtml, markup, messageId)
 }
@@ -722,44 +769,46 @@ async function sendTariffsMessage(chatId: number | string, messageId?: number) {
 
 async function sendReviewsMessage(chatId: number | string, messageId?: number) {
   const blocks = [
-    { type: "paragraph", text: "⭐ Бонус 100 ₽ за ваш отзыв — ОТЕЛЬШИН" },
+    { type: "paragraph", text: "⭐ Повысьте Индекс доверия — ОТЕЛЬШИН" },
     {
       type: "paragraph",
-      text: "Оставьте честный отзыв о нашем сервисе на удобной площадке — и получите скидку 100 ₽ при продлении или на детейлинг-мойку колёс!",
+      text: "Ваш честный отзыв помогает другим водителям, а вам начисляет баллы Индекса доверия для статусов «Надёжный» и «VIP» (приоритетная запись и привилегии сервиса).",
     },
     {
       type: "table",
       is_bordered: true,
       is_striped: true,
       cells: [
-        [{ text: "Площадка" }, { text: "Что даёт" }],
-        [{ text: "Яндекс.Карты" }, { text: "Быстрая оценка 5★" }],
-        [{ text: "Авито" }, { text: "Отзыв в профиле" }],
-        [{ text: "Личный кабинет" }, { text: "Форма отзыва на сайте" }],
+        [{ text: "Площадка" }, { text: "Индекс доверия" }],
+        [{ text: "Яндекс.Карты" }, { text: "+100 баллов после проверки" }],
+        [{ text: "Авито" }, { text: "+100 баллов после проверки" }],
+        [{ text: "Сайт (ЛК)" }, { text: "+80 баллов после модерации" }],
       ],
     },
   ]
 
   const fallbackHtml =
-    `⭐ <b>Бонус 100 ₽ за ваш отзыв — ОТЕЛЬШИН</b>\n\n` +
-    `Оставьте честный отзыв о нашем сервисе на удобной площадке — подарим скидку 100 ₽ при продлении или на детейлинг-мойку колёс!`
+    `⭐ <b>Повысьте Индекс доверия — ОТЕЛЬШИН</b>\n\n` +
+    `Ваш честный отзыв помогает другим водителям и повышает ваш Индекс доверия для статусов <b>«Надёжный»</b> и <b>«VIP»</b>:\n` +
+    `• Яндекс.Карты: <b>+100 б.</b>\n` +
+    `• Авито: <b>+100 б.</b>\n` +
+    `• Сайт (ЛК): <b>+80 б.</b>`
 
   const markup = {
     inline_keyboard: [
       [
         {
-          text: "⭐ Отзыв на Яндекс.Картах",
+          text: "📍 Яндекс (+100)",
           url: "https://yandex.ru/maps/org/otelshin/182638846687/reviews/",
           style: "primary",
         },
-      ],
-      [
         {
-          text: "⭐ Отзыв на Авито",
+          text: "🏷 Авито (+100)",
           url: "https://www.avito.ru/user/f5333f68f84b96684bfae47e7d8f63e3/profile?src=sharing",
+          style: "primary",
         },
-        { text: "🌐 На сайте (ЛК)", url: "https://my.otelshin.ru" },
       ],
+      [{ text: "🌐 Оставить отзыв в ЛК (+80)", url: "https://my.otelshin.ru" }],
       [
         { text: "📦 Мои шины", callback_data: "show_cabinet" },
         { text: "‹ Меню", callback_data: "show_menu" },
@@ -802,7 +851,12 @@ async function sendCabinetCardByChatId(chatId: number | string, messageId?: numb
   }
 
   const activeRow = byChatRows.find((r) => !r.is_archived) || byChatRows[0]
-  const card = mapClientRowToPublic(activeRow)
+  const phoneLast10 = normalizePhoneLast10(activeRow.phone || activeRow.data?.["Телефон"] || "")
+  const { activeOrder } =
+    phoneLast10.length >= 9
+      ? await findClientOrdersByPhone(phoneLast10)
+      : { activeOrder: null }
+  const card = activeOrder || mapClientRowToPublic(activeRow)
   await sendOrEditMessage(
     chatId,
     buildClientRichBlocks(card),
@@ -810,6 +864,204 @@ async function sendCabinetCardByChatId(chatId: number | string, messageId?: numb
     CABINET_INLINE_MARKUP,
     messageId
   )
+}
+
+async function sendAdminClientsList(
+  chatId: number | string,
+  page: number,
+  messageId?: number
+) {
+  const res = await supabaseAdminFetch(
+    "clients?select=id,contract,name,phone,status,is_archived,car_number,created_at,data&order=created_at.desc&limit=500"
+  )
+  const rows: any[] = res.ok ? await res.json() : []
+
+  // Group by phoneLast10 so each unique client appears once (prefer active row)
+  const clientsMap = new Map<
+    string,
+    { key: string; phoneLast10: string; row: any; ordersCount: number }
+  >()
+
+  for (const r of rows) {
+    const phoneLast10 = normalizePhoneLast10(r.phone || r.data?.["Телефон"] || "")
+    const key = phoneLast10.length >= 9 ? `p:${phoneLast10}` : `id:${r.id}`
+    const existing = clientsMap.get(key)
+    if (!existing) {
+      clientsMap.set(key, { key, phoneLast10, row: r, ordersCount: 1 })
+    } else {
+      existing.ordersCount += 1
+      if (existing.row.is_archived && !r.is_archived) {
+        existing.row = r
+      }
+    }
+  }
+
+  const allClients = Array.from(clientsMap.values()).sort((a, b) => {
+    const aArch = Boolean(a.row.is_archived) ? 1 : 0
+    const bArch = Boolean(b.row.is_archived) ? 1 : 0
+    return aArch - bArch
+  })
+
+  const pageSize = 8
+  const totalPages = Math.max(1, Math.ceil(allClients.length / pageSize))
+  const safePage = Math.min(Math.max(0, page), totalPages - 1)
+  const slice = allClients.slice(safePage * pageSize, (safePage + 1) * pageSize)
+
+  const tableRows = slice.map((item, idx) => {
+    const r = item.row
+    const name = String(r.name || r.data?.["Имя"] || "Без имени")
+    const car = String(r.car_number || r.data?.["Госномер"] || "—")
+    const status = r.is_archived
+      ? "Архив"
+      : String(r.status || r.data?.["Статус сделки"] || "На складе")
+    const debt = Number(r.data?.["Долг"] || 0)
+    return [
+      { text: `${safePage * pageSize + idx + 1}. ${name}` },
+      { text: `${car}${debt > 0 ? ` • долг ${debt}₽` : ""}` },
+      { text: status },
+    ]
+  })
+
+  const blocks: any[] = [
+    {
+      type: "paragraph",
+      text: `👥 Клиенты ОТЕЛЬШИН (${allClients.length} чел. • стр. ${safePage + 1}/${totalPages})`,
+    },
+  ]
+
+  if (tableRows.length > 0) {
+    blocks.push({
+      type: "table",
+      is_bordered: true,
+      is_striped: true,
+      cells: [[{ text: "Клиент" }, { text: "Авто / Долг" }, { text: "Статус" }], ...tableRows],
+    })
+  } else {
+    blocks.push({ type: "paragraph", text: "Список клиентов пуст." })
+  }
+
+  const htmlLines = slice.map((item, idx) => {
+    const r = item.row
+    const name = escapeHtml(r.name || r.data?.["Имя"] || "Без имени")
+    const car = escapeHtml(r.car_number || r.data?.["Госномер"] || "")
+    const dot = r.is_archived ? "📦" : "🟢"
+    const debt = Number(r.data?.["Долг"] || 0)
+    return `${safePage * pageSize + idx + 1}. ${dot} <b>${name}</b>${car ? ` • ${car}` : ""}${
+      debt > 0 ? ` • <i>долг ${debt} ₽</i>` : ""
+    }`
+  })
+
+  const fallbackHtml =
+    `👥 <b>Клиенты ОТЕЛЬШИН</b> (${allClients.length} чел. • стр. ${safePage + 1}/${totalPages})\n\n` +
+    (htmlLines.length > 0 ? htmlLines.join("\n") : "Список клиентов пуст.") +
+    `\n\n<i>Нажмите на клиента ниже, чтобы открыть его карточку так, как видит её он:</i>`
+
+  const inlineKeyboard: Array<Array<Record<string, unknown>>> = slice.map((item) => {
+    const r = item.row
+    const name = String(r.name || r.data?.["Имя"] || "Без имени")
+    const car = String(r.car_number || r.data?.["Госномер"] || "").toUpperCase()
+    const dot = r.is_archived ? "📦" : "🟢"
+    const cbData =
+      item.phoneLast10.length >= 9
+        ? `admin_view_client:${item.phoneLast10}:${safePage}`
+        : `admin_view_row:${r.id}:${safePage}`
+    const label = `${dot} ${name}${car ? ` (${car})` : ""}${
+      item.ordersCount > 1 ? ` • ${item.ordersCount} сез.` : ""
+    }`
+    return [{ text: label.slice(0, 60), callback_data: cbData }]
+  })
+
+  const navRow: Array<Record<string, unknown>> = []
+  if (safePage > 0) {
+    navRow.push({ text: "◀️ Назад", callback_data: `admin_clients:${safePage - 1}` })
+  }
+  navRow.push({ text: `${safePage + 1} / ${totalPages}`, callback_data: `admin_clients:${safePage}` })
+  if (safePage < totalPages - 1) {
+    navRow.push({ text: "Вперёд ▶️", callback_data: `admin_clients:${safePage + 1}` })
+  }
+  inlineKeyboard.push(navRow)
+  inlineKeyboard.push([{ text: "‹ Меню", callback_data: "show_menu" }])
+
+  await sendOrEditMessage(chatId, blocks, fallbackHtml, { inline_keyboard: inlineKeyboard }, messageId)
+}
+
+async function renderAdminClientCard(
+  chatId: number | string,
+  card: PublicClientCard | null,
+  refreshCallbackData: string,
+  page: number,
+  messageId?: number
+) {
+  if (!card) {
+    await sendOrEditMessage(
+      chatId,
+      [{ type: "paragraph", text: "❌ Карточка клиента не найдена." }],
+      "❌ Карточка клиента не найдена.",
+      {
+        inline_keyboard: [[{ text: "‹ К списку клиентов", callback_data: `admin_clients:${page}` }]],
+      },
+      messageId
+    )
+    return
+  }
+
+  const adminMarkup = {
+    inline_keyboard: [
+      [
+        { text: "🔄 Обновить", callback_data: refreshCallbackData, style: "primary" },
+        { text: "‹ К списку клиентов", callback_data: `admin_clients:${page}` },
+      ],
+      [{ text: "‹ Меню", callback_data: "show_menu" }],
+    ],
+  }
+
+  await sendOrEditMessage(
+    chatId,
+    buildClientRichBlocks(card, "👁 Режим просмотра от лица клиента:"),
+    buildClientFallbackHtml(card, "👁 <i>Режим просмотра от лица клиента:</i>\n\n"),
+    adminMarkup,
+    messageId
+  )
+}
+
+async function sendAdminClientCard(
+  chatId: number | string,
+  phoneLast10: string,
+  page: number,
+  messageId?: number
+) {
+  const { activeOrder } = await findClientOrdersByPhone(phoneLast10)
+  await renderAdminClientCard(
+    chatId,
+    activeOrder,
+    `admin_view_client:${phoneLast10}:${page}`,
+    page,
+    messageId
+  )
+}
+
+async function sendAdminClientCardByRowId(
+  chatId: number | string,
+  rowId: string,
+  page: number,
+  messageId?: number
+) {
+  const res = await supabaseAdminFetch(
+    `clients?id=eq.${encodeURIComponent(rowId)}&select=id,contract,name,phone,status,is_archived,car_number,address,chat_id,created_at,updated_at,data`
+  )
+  const rows: any[] = res.ok ? await res.json() : []
+  const row = rows[0]
+  if (!row) {
+    await renderAdminClientCard(chatId, null, `admin_view_row:${rowId}:${page}`, page, messageId)
+    return
+  }
+  const phoneLast10 = normalizePhoneLast10(row.phone || row.data?.["Телефон"] || "")
+  const { activeOrder } =
+    phoneLast10.length >= 9
+      ? await findClientOrdersByPhone(phoneLast10)
+      : { activeOrder: null }
+  const card = activeOrder || mapClientRowToPublic(row)
+  await renderAdminClientCard(chatId, card, `admin_view_row:${rowId}:${page}`, page, messageId)
 }
 
 async function sendOrEditMessage(
