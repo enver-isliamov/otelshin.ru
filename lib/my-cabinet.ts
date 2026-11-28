@@ -1,3 +1,24 @@
+export interface LoyaltyTaskStatus {
+  status: "idle" | "pending" | "verified" | "rejected"
+  identifier?: string
+}
+
+export interface LoyaltySummary {
+  points: number
+  tier: "Стандарт" | "Привилегия" | "VIP"
+  nextTier: "Привилегия" | "VIP" | null
+  pointsToNext: number
+  seasonsCount: number
+  addonsCount: number
+  referralsCount: number
+  refCode: string
+  tasks: {
+    yandex: LoyaltyTaskStatus
+    avito: LoyaltyTaskStatus
+    site: LoyaltyTaskStatus
+  }
+}
+
 export interface PublicClientCard {
   name: string
   phone: string
@@ -20,6 +41,7 @@ export interface PublicClientCard {
   totalAmount: string
   debt: string
   isArchived: boolean
+  loyalty?: LoyaltySummary
 }
 
 export interface PublicHistoryItem {

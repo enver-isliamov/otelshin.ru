@@ -232,6 +232,58 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: true })
       }
 
+      if (
+        (data.startsWith("approve_task:") || data.startsWith("reject_task:")) &&
+        ADMIN_CHAT_IDS.has(String(chatId))
+      ) {
+        const [, phoneLast10, platform] = data.split(":")
+        const isApprove = data.startsWith("approve_task:")
+        const platformLabel = platform === "yandex" ? "Яндекс.Карты" : "Авито"
+
+        const { matchedRows, activeOrder } = await findClientOrdersByPhone(phoneLast10)
+        if (matchedRows.length > 0) {
+          const targetRow = matchedRows.find((r) => !r.is_archived) || matchedRows[0]
+          const currentData =
+            targetRow.data && typeof targetRow.data === "object" ? { ...targetRow.data } : {}
+          const currentLoyalty =
+            currentData.loyalty && typeof currentData.loyalty === "object"
+              ? { ...currentData.loyalty }
+              : {}
+
+          currentLoyalty[platform] = {
+            ...(currentLoyalty[platform] || {}),
+            status: isApprove ? "verified" : "rejected",
+            reviewedAt: new Date().toISOString(),
+          }
+          currentData.loyalty = currentLoyalty
+
+          await supabaseAdminFetch(`clients?id=eq.${encodeURIComponent(targetRow.id)}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              data: currentData,
+              updated_at: new Date().toISOString(),
+            }),
+          })
+        }
+
+        const msgText = isApprove
+          ? `✅ <b>Отзыв на ${platformLabel} подтверждён!</b>\nКлиенту ${escapeHtml(
+              activeOrder?.name || phoneLast10
+            )} начислено +100 баллов рейтинга.`
+          : `❌ <b>Отзыв на ${platformLabel} отклонён</b> (${escapeHtml(
+              activeOrder?.name || phoneLast10
+            )}).`
+
+        await sendOrEditMessage(
+          chatId,
+          [{ type: "paragraph", text: msgText.replace(/<[^>]+>/g, "") }],
+          msgText,
+          undefined,
+          messageId
+        )
+        return NextResponse.json({ ok: true })
+      }
+
       return NextResponse.json({ ok: true })
     }
 
@@ -494,6 +546,49 @@ export async function POST(request: NextRequest) {
             },
           ],
           `🔑 <b>Доступ для ${escapeHtml(activeOrder.name)}</b> (<code>+7${phoneLast10}</code>)\n\n🔗 https://my.otelshin.ru/?k=${accessToken}\n🔢 Код: <code>${accessCode}</code>`
+        )
+        return NextResponse.json({ ok: true })
+      }
+
+      // 3b. Админ-команда: /ref +7978... — начислить +1 рекомендацию (+150 баллов)
+      if (text.startsWith("/ref ") && ADMIN_CHAT_IDS.has(String(chatId))) {
+        const phoneInput = text.replace("/ref ", "").trim()
+        const phoneLast10 = normalizePhoneLast10(phoneInput)
+        if (phoneLast10.length < 10) {
+          await sendTelegramHtml(chatId, "Использование: <code>/ref +79781234567</code>")
+          return NextResponse.json({ ok: true })
+        }
+
+        const { matchedRows, activeOrder } = await findClientOrdersByPhone(phoneLast10)
+        if (!matchedRows.length || !activeOrder) {
+          await sendTelegramHtml(chatId, `❌ Клиент <code>${escapeHtml(phoneLast10)}</code> не найден.`)
+          return NextResponse.json({ ok: true })
+        }
+
+        const targetRow = matchedRows.find((r) => !r.is_archived) || matchedRows[0]
+        const currentData =
+          targetRow.data && typeof targetRow.data === "object" ? { ...targetRow.data } : {}
+        const currentLoyalty =
+          currentData.loyalty && typeof currentData.loyalty === "object"
+            ? { ...currentData.loyalty }
+            : {}
+        const prevRefs = Number(currentLoyalty.referrals_count || 0)
+        currentLoyalty.referrals_count = prevRefs + 1
+        currentData.loyalty = currentLoyalty
+
+        await supabaseAdminFetch(`clients?id=eq.${encodeURIComponent(targetRow.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            data: currentData,
+            updated_at: new Date().toISOString(),
+          }),
+        })
+
+        await sendTelegramHtml(
+          chatId,
+          `🤝 <b>Рекомендация засчитана!</b>\nКлиент: <b>${escapeHtml(
+            activeOrder.name
+          )}</b>\nВсего рекомендаций: <b>${prevRefs + 1}</b> (+150 баллов к рейтингу).`
         )
         return NextResponse.json({ ok: true })
       }

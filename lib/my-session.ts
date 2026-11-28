@@ -160,6 +160,87 @@ export async function findClientOrdersByPhone(phoneLast10: string): Promise<{
 
   const activeRow = matchedRows.find((r) => !r.is_archived) || matchedRows[0]
   const activeOrder = mapClientRowToPublic(activeRow)
+
+  // Compute server-verified Loyalty & VIP Rating
+  const seasonsCount = matchedRows.length
+  let addonsCount = 0
+  let referralsCount = 0
+  let yandexTask: { status: "idle" | "pending" | "verified" | "rejected"; identifier?: string } = {
+    status: "idle",
+  }
+  let avitoTask: { status: "idle" | "pending" | "verified" | "rejected"; identifier?: string } = {
+    status: "idle",
+  }
+  let siteTask: { status: "idle" | "pending" | "verified" | "rejected"; identifier?: string } = {
+    status: "idle",
+  }
+
+  for (const r of matchedRows) {
+    const d = r.data && typeof r.data === "object" ? r.data : {}
+    if (d["Услуга: Мойка"] === true || d["Услуга: Мойка"] === "Да") addonsCount += 1
+    if (d["Услуга: Упаковка"] === true || d["Услуга: Упаковка"] === "Да") addonsCount += 1
+    if (d["Услуга: Вывоз"] === true || d["Услуга: Вывоз"] === "Да") addonsCount += 1
+
+    const loyaltyData = d.loyalty && typeof d.loyalty === "object" ? d.loyalty : {}
+    if (typeof loyaltyData.addons_count === "number") {
+      addonsCount = Math.max(addonsCount, loyaltyData.addons_count)
+    }
+    if (typeof loyaltyData.referrals_count === "number") {
+      referralsCount = Math.max(referralsCount, loyaltyData.referrals_count)
+    }
+    if (loyaltyData.yandex?.status) yandexTask = loyaltyData.yandex
+    if (loyaltyData.avito?.status) avitoTask = loyaltyData.avito
+    if (loyaltyData.site?.status) siteTask = loyaltyData.site
+  }
+
+  // Also check approved site_reviews in settings for this phoneLast10
+  try {
+    const revRes = await supabaseAdminFetch("settings?key=eq.site_reviews&select=value")
+    if (revRes.ok) {
+      const revRows: any[] = await revRes.json()
+      const list: any[] = Array.isArray(revRows?.[0]?.value) ? revRows[0].value : []
+      const myReviews = list.filter((item) => item?.phoneLast10 === phoneLast10)
+      if (myReviews.some((item) => item.status === "approved")) {
+        siteTask = { status: "verified" }
+      } else if (myReviews.some((item) => item.status === "pending")) {
+        siteTask = { status: "pending" }
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  const points =
+    seasonsCount * 100 +
+    addonsCount * 30 +
+    referralsCount * 150 +
+    (yandexTask.status === "verified" ? 100 : 0) +
+    (avitoTask.status === "verified" ? 100 : 0) +
+    (siteTask.status === "verified" ? 80 : 0)
+
+  const tier: "Стандарт" | "Привилегия" | "VIP" =
+    points >= 300 ? "VIP" : points >= 150 ? "Привилегия" : "Стандарт"
+  const nextTier: "Привилегия" | "VIP" | null =
+    tier === "Стандарт" ? "Привилегия" : tier === "Привилегия" ? "VIP" : null
+  const pointsToNext =
+    tier === "Стандарт" ? 150 - points : tier === "Привилегия" ? 300 - points : 0
+
+  activeOrder.loyalty = {
+    points,
+    tier,
+    nextTier,
+    pointsToNext,
+    seasonsCount,
+    addonsCount,
+    referralsCount,
+    refCode: `OS-${phoneLast10.slice(-4)}`,
+    tasks: {
+      yandex: yandexTask,
+      avito: avitoTask,
+      site: siteTask,
+    },
+  }
+
   const otherRows = matchedRows.filter((r) => r.id !== activeRow.id)
   const historyOrders: PublicHistoryItem[] = otherRows.map((r) => {
     const card = mapClientRowToPublic(r)

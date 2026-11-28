@@ -85,56 +85,55 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
     message: string
   } | null>(null)
 
-  // Review state
+  // Loyalty & Review Verification state (from server)
+  const [loyalty, setLoyalty] = useState(client.loyalty)
+  const [verifyingPlatform, setVerifyingPlatform] = useState<"yandex" | "avito" | null>(null)
+  const [reviewIdentifier, setReviewIdentifier] = useState("")
+  const [verifySubmitting, setVerifySubmitting] = useState(false)
+  const [verifyError, setVerifyError] = useState("")
+
+  // Site review state
   const [showSiteReview, setShowSiteReview] = useState(false)
   const [reviewRating, setReviewRating] = useState(5)
   const [reviewText, setReviewText] = useState("")
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
-  const [reviewSent, setReviewSent] = useState(false)
   const [reviewError, setReviewError] = useState("")
-  const [donePlatforms, setDonePlatforms] = useState<{
-    yandex: boolean
-    avito: boolean
-    site: boolean
-  }>({ yandex: false, avito: false, site: false })
-
-  const reviewStorageKey = `my_otelshin_reviews_${client.contract || client.phone || "default"}`
 
   React.useEffect(() => {
-    try {
-      const saved = localStorage.getItem(reviewStorageKey)
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        setDonePlatforms({
-          yandex: Boolean(parsed.yandex),
-          avito: Boolean(parsed.avito),
-          site: Boolean(parsed.site),
-        })
-        if (parsed.site) setReviewSent(true)
-      }
-    } catch {
-      // ignore
-    }
-  }, [reviewStorageKey])
+    setLoyalty(client.loyalty)
+  }, [client.loyalty])
 
-  const markPlatformDone = async (platform: "yandex" | "avito" | "site") => {
-    const next = { ...donePlatforms, [platform]: true }
-    setDonePlatforms(next)
-    try {
-      localStorage.setItem(reviewStorageKey, JSON.stringify(next))
-    } catch {
-      // ignore
+  const submitPlatformVerification = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!verifyingPlatform) return
+    if (reviewIdentifier.trim().length < 2) {
+      setVerifyError("Укажите ваше имя или ник из отзыва")
+      return
     }
-    if (platform === "yandex" || platform === "avito") {
-      try {
-        await fetch("/api/my/review", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ platform, action: "marked_done" }),
-        })
-      } catch {
-        // ignore
+    setVerifyError("")
+    setVerifySubmitting(true)
+    try {
+      const res = await fetch("/api/my/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          platform: verifyingPlatform,
+          action: "marked_done",
+          identifier: reviewIdentifier.trim(),
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        setVerifyError(data.error || "Ошибка отправки на проверку")
+      } else {
+        if (data.loyalty) setLoyalty(data.loyalty)
+        setVerifyingPlatform(null)
+        setReviewIdentifier("")
       }
+    } catch {
+      setVerifyError("Ошибка соединения")
+    } finally {
+      setVerifySubmitting(false)
     }
   }
 
@@ -178,9 +177,11 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
   const totalNum = Number(client.totalAmount) || 0
   const statusStyle = getStatusBadge(client.status)
 
+  const inviteUrl = `https://www.otelshin.ru/?ref=${loyalty?.refCode || "VIP"}`
+
   const handleCopyInvite = async () => {
     try {
-      await navigator.clipboard.writeText("https://www.otelshin.ru")
+      await navigator.clipboard.writeText(inviteUrl)
       setCopiedInvite(true)
       setTimeout(() => setCopiedInvite(false), 2500)
     } catch {
@@ -189,19 +190,18 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
   }
 
   const handleInvite = async () => {
-    const shareUrl = "https://www.otelshin.ru"
     const text =
       "Рекомендую ОТЕЛЬШИН в Симферополе! Удобное сезонное хранение шин с бесплатным вывозом от дома."
     if (navigator.share) {
       try {
-        await navigator.share({ title: "ОТЕЛЬШИН", text, url: shareUrl })
+        await navigator.share({ title: "ОТЕЛЬШИН", text, url: inviteUrl })
         return
       } catch {
         // Fallback
       }
     }
     window.open(
-      `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(text)}`,
+      `https://t.me/share/url?url=${encodeURIComponent(inviteUrl)}&text=${encodeURIComponent(text)}`,
       "_blank"
     )
   }
@@ -219,15 +219,15 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
       const res = await fetch("/api/my/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rating: reviewRating, text: reviewText }),
+        body: JSON.stringify({ platform: "site", rating: reviewRating, text: reviewText }),
       })
       const data = await res.json()
       if (!res.ok || !data.success) {
         setReviewError(data.error || "Не удалось отправить отзыв")
       } else {
-        setReviewSent(true)
+        if (data.loyalty) setLoyalty(data.loyalty)
         setShowSiteReview(false)
-        markPlatformDone("site")
+        setReviewText("")
       }
     } catch {
       setReviewError("Ошибка соединения. Попробуйте позже.")
@@ -673,161 +673,260 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
               </div>
             </div>
 
-            {/* Review & VIP Privilege Card (Yandex, Avito, Site) */}
-            <div className="bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white rounded-2xl shadow-md p-4 sm:p-5 space-y-3.5">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-400/30 text-amber-300 flex items-center justify-center flex-shrink-0">
-                  <Star className="w-5 h-5 fill-current" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="font-extrabold text-sm sm:text-base text-white">
-                      Привилегированный статус клиента
-                    </h2>
-                    <span
-                      className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
-                        donePlatforms.yandex || donePlatforms.avito || donePlatforms.site
-                          ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/30"
-                          : "bg-amber-400/20 text-amber-300 border-amber-400/30"
-                      }`}
-                    >
-                      {donePlatforms.yandex || donePlatforms.avito || donePlatforms.site
-                        ? "✓ VIP Активен"
-                        : "VIP"}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                    Ваше мнение помогает другим автовладельцам выбрать бережный сервис. За честный
-                    отзыв мы закрепляем за вами{" "}
-                    <b className="text-white">приоритетную выдачу колёс без очереди</b> даже в пик
-                    сезона.
-                  </p>
-                </div>
-              </div>
-
-              {/* 3 площадки с возможностью отметить "Выполнено" */}
-              <div className="space-y-2">
-                {/* Yandex Maps */}
-                <div className="flex items-center gap-2">
-                  <a
-                    href={YANDEX_REVIEW_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
-                  >
-                    <Star className="w-3.5 h-3.5 fill-current" />
-                    <span>Яндекс.Карты</span>
-                    <ExternalLink className="w-3 h-3 opacity-80" />
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => markPlatformDone("yandex")}
-                    disabled={donePlatforms.yandex}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center gap-1 transition-all flex-shrink-0 ${
-                      donePlatforms.yandex
-                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 cursor-default"
-                        : "bg-white/10 hover:bg-white/20 text-white border border-white/20 active:scale-95"
-                    }`}
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>{donePlatforms.yandex ? "Выполнено" : "Отметить"}</span>
-                  </button>
-                </div>
-
-                {/* Avito */}
-                <div className="flex items-center gap-2">
-                  <a
-                    href={AVITO_REVIEW_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
-                  >
-                    <Star className="w-3.5 h-3.5 fill-current" />
-                    <span>Авито</span>
-                    <ExternalLink className="w-3 h-3 opacity-80" />
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => markPlatformDone("avito")}
-                    disabled={donePlatforms.avito}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-bold flex items-center gap-1 transition-all flex-shrink-0 ${
-                      donePlatforms.avito
-                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 cursor-default"
-                        : "bg-white/10 hover:bg-white/20 text-white border border-white/20 active:scale-95"
-                    }`}
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>{donePlatforms.avito ? "Выполнено" : "Отметить"}</span>
-                  </button>
-                </div>
-
-                {/* On Site */}
-                {donePlatforms.site || reviewSent ? (
-                  <div className="w-full py-2.5 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5">
-                    <Check className="w-4 h-4 text-emerald-400" />
-                    <span>Отзыв на сайте отправлен — Выполнено</span>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setShowSiteReview((v) => !v)}
-                    className="w-full py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
-                  >
-                    <MessageSquarePlus className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Написать отзыв на сайте</span>
-                  </button>
-                )}
-              </div>
-
-              {showSiteReview && !reviewSent && (
-                <form
-                  onSubmit={handleReviewSubmit}
-                  className="bg-white rounded-xl p-3.5 text-[#1c1e21] space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#1c1e21]">Ваша оценка:</span>
-                    <div className="flex items-center gap-1">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          type="button"
-                          onClick={() => setReviewRating(star)}
-                          className="p-0.5 transition-transform active:scale-90"
+            {/* VIP Rating & Tasks Card (Server-verified) */}
+            {loyalty && (
+              <div className="bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white rounded-2xl shadow-md p-4 sm:p-5 space-y-4">
+                {/* Header: Tier + Points */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-400/30 text-amber-300 flex items-center justify-center flex-shrink-0">
+                      <Star className="w-5 h-5 fill-current" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="font-extrabold text-sm sm:text-base text-white">
+                          Клубный рейтинг
+                        </h2>
+                        <span
+                          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                            loyalty.tier === "VIP"
+                              ? "bg-amber-400/25 text-amber-300 border-amber-400/40"
+                              : loyalty.tier === "Привилегия"
+                              ? "bg-blue-400/25 text-blue-200 border-blue-400/40"
+                              : "bg-white/10 text-slate-300 border-white/20"
+                          }`}
                         >
-                          <Star
-                            className={`w-5 h-5 ${
-                              star <= reviewRating
-                                ? "text-amber-400 fill-amber-400"
-                                : "text-gray-300"
-                            }`}
-                          />
-                        </button>
-                      ))}
+                          {loyalty.tier === "VIP" ? "👑 VIP" : loyalty.tier}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                        {loyalty.tier === "VIP"
+                          ? "У вас максимальный статус: приоритетная выдача без очереди в пик сезона."
+                          : `До статуса «${loyalty.nextTier}» осталось ${loyalty.pointsToNext} баллов.`}
+                      </p>
                     </div>
                   </div>
 
-                  <textarea
-                    rows={3}
-                    value={reviewText}
-                    onChange={(e) => setReviewText(e.target.value)}
-                    placeholder="Поделитесь, что больше всего понравилось в сервисе..."
-                    className="w-full p-2.5 bg-[#f8fafc] border border-gray-200 focus:border-blue-500 rounded-xl text-sm text-[#1c1e21] focus:outline-none resize-none"
-                  />
+                  <div className="text-right flex-shrink-0">
+                    <div className="text-xl font-black text-amber-300 leading-none">
+                      {loyalty.points}
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">баллов</div>
+                  </div>
+                </div>
 
-                  {reviewError && (
-                    <p className="text-xs text-red-600 font-medium">{reviewError}</p>
+                {/* Progress bar to VIP (300 pts) */}
+                <div>
+                  <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-amber-400 to-amber-300 rounded-full transition-all duration-500"
+                      style={{ width: `${Math.min(100, Math.round((loyalty.points / 300) * 100))}%` }}
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 mt-2.5 text-center">
+                    <div className="bg-white/5 rounded-lg py-1.5 px-1">
+                      <div className="text-xs font-bold text-white">{loyalty.seasonsCount}</div>
+                      <div className="text-[10px] text-slate-400">Сезонов</div>
+                    </div>
+                    <div className="bg-white/5 rounded-lg py-1.5 px-1">
+                      <div className="text-xs font-bold text-white">{loyalty.addonsCount}</div>
+                      <div className="text-[10px] text-slate-400">Доп. услуг</div>
+                    </div>
+                    <div className="bg-white/5 rounded-lg py-1.5 px-1">
+                      <div className="text-xs font-bold text-white">{loyalty.referralsCount}</div>
+                      <div className="text-[10px] text-slate-400">Рекомендаций</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Задания на повышение статуса с проверкой */}
+                <div className="space-y-2 pt-1 border-t border-white/10">
+                  <p className="text-[11px] font-semibold text-slate-300">
+                    Задания для повышения статуса (с проверкой модератором):
+                  </p>
+
+                  {/* Yandex Maps */}
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={YANDEX_REVIEW_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
+                    >
+                      <Star className="w-3.5 h-3.5 fill-current" />
+                      <span>Яндекс.Карты</span>
+                      <span className="text-[10px] opacity-85">+100 б.</span>
+                      <ExternalLink className="w-3 h-3 opacity-80" />
+                    </a>
+                    {loyalty.tasks.yandex.status === "verified" ? (
+                      <span className="py-2.5 px-3 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-bold flex items-center gap-1 flex-shrink-0">
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Зачтено</span>
+                      </span>
+                    ) : loyalty.tasks.yandex.status === "pending" ? (
+                      <span className="py-2.5 px-3 rounded-xl bg-amber-500/20 text-amber-200 border border-amber-400/30 text-xs font-bold flex-shrink-0">
+                        ⏳ Проверка
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVerifyingPlatform("yandex")
+                          setVerifyError("")
+                        }}
+                        className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-bold active:scale-95 transition-all flex-shrink-0"
+                      >
+                        Я оставил(а)
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Avito */}
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={AVITO_REVIEW_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
+                    >
+                      <Star className="w-3.5 h-3.5 fill-current" />
+                      <span>Авито</span>
+                      <span className="text-[10px] opacity-85">+100 б.</span>
+                      <ExternalLink className="w-3 h-3 opacity-80" />
+                    </a>
+                    {loyalty.tasks.avito.status === "verified" ? (
+                      <span className="py-2.5 px-3 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-bold flex items-center gap-1 flex-shrink-0">
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Зачтено</span>
+                      </span>
+                    ) : loyalty.tasks.avito.status === "pending" ? (
+                      <span className="py-2.5 px-3 rounded-xl bg-amber-500/20 text-amber-200 border border-amber-400/30 text-xs font-bold flex-shrink-0">
+                        ⏳ Проверка
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVerifyingPlatform("avito")
+                          setVerifyError("")
+                        }}
+                        className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-bold active:scale-95 transition-all flex-shrink-0"
+                      >
+                        Я оставил(а)
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Verification Form for Yandex / Avito nickname */}
+                  {verifyingPlatform && (
+                    <form
+                      onSubmit={submitPlatformVerification}
+                      className="bg-white rounded-xl p-3.5 text-[#1c1e21] space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold">
+                          Проверка отзыва ({verifyingPlatform === "yandex" ? "Яндекс" : "Авито"})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setVerifyingPlatform(null)}
+                          className="text-xs text-gray-500 hover:text-gray-800"
+                        >
+                          Отмена
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        value={reviewIdentifier}
+                        onChange={(e) => setReviewIdentifier(e.target.value)}
+                        placeholder="Ваше имя или ник в отзыве (напр. Анна К.)"
+                        className="w-full px-3 py-2 bg-[#f8fafc] border border-gray-200 focus:border-blue-500 rounded-xl text-sm focus:outline-none"
+                      />
+                      {verifyError && (
+                        <p className="text-xs text-red-600 font-medium">{verifyError}</p>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={verifySubmitting}
+                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all disabled:opacity-50"
+                      >
+                        {verifySubmitting ? "Отправляем..." : "Отправить на проверку"}
+                      </button>
+                    </form>
                   )}
 
-                  <button
-                    type="submit"
-                    disabled={reviewSubmitting}
-                    className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all disabled:opacity-50"
-                  >
-                    {reviewSubmitting ? "Отправляем..." : "Отправить отзыв"}
-                  </button>
-                </form>
-              )}
-            </div>
+                  {/* On Site */}
+                  {loyalty.tasks.site.status === "verified" ? (
+                    <div className="w-full py-2.5 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5">
+                      <Check className="w-4 h-4 text-emerald-400" />
+                      <span>Отзыв на сайте опубликован (+80 б.)</span>
+                    </div>
+                  ) : loyalty.tasks.site.status === "pending" ? (
+                    <div className="w-full py-2.5 px-3 rounded-xl bg-amber-500/20 border border-amber-400/30 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5">
+                      <span>⏳ Отзыв на сайте на модерации</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowSiteReview((v) => !v)}
+                      className="w-full py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
+                    >
+                      <MessageSquarePlus className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Написать отзыв на сайте (+80 б.)</span>
+                    </button>
+                  )}
+
+                  {showSiteReview && loyalty.tasks.site.status === "idle" && (
+                    <form
+                      onSubmit={handleReviewSubmit}
+                      className="bg-white rounded-xl p-3.5 text-[#1c1e21] space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[#1c1e21]">Ваша оценка:</span>
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() => setReviewRating(star)}
+                              className="p-0.5 transition-transform active:scale-90"
+                            >
+                              <Star
+                                className={`w-5 h-5 ${
+                                  star <= reviewRating
+                                    ? "text-amber-400 fill-amber-400"
+                                    : "text-gray-300"
+                                }`}
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <textarea
+                        rows={3}
+                        value={reviewText}
+                        onChange={(e) => setReviewText(e.target.value)}
+                        placeholder="Поделитесь, что больше всего понравилось в сервисе..."
+                        className="w-full p-2.5 bg-[#f8fafc] border border-gray-200 focus:border-blue-500 rounded-xl text-sm text-[#1c1e21] focus:outline-none resize-none"
+                      />
+
+                      {reviewError && (
+                        <p className="text-xs text-red-600 font-medium">{reviewError}</p>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={reviewSubmitting}
+                        className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all disabled:opacity-50"
+                      >
+                        {reviewSubmitting ? "Отправляем..." : "Отправить на модерацию"}
+                      </button>
+                    </form>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* История заказов — стильная строка-карточка */}
             <button
@@ -860,10 +959,13 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                   <Share2 className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="font-bold text-sm text-[#1c1e21]">Рекомендовать друзьям</h3>
+                  <h3 className="font-bold text-sm text-[#1c1e21]">
+                    Рекомендовать друзьям (+150 б. за друга)
+                  </h3>
                   <p className="text-xs text-[#606770] mt-0.5 leading-relaxed">
-                    Поделитесь контактом ОТЕЛЬШИН — ваши близкие получат такой же бережный сервис с
-                    бесплатным вывозом от дома.
+                    Поделитесь вашей персональной ссылкой (код{" "}
+                    <b className="text-emerald-700">{loyalty?.refCode || "VIP"}</b>) — ваши близкие
+                    получат бережный сервис с бесплатным вывозом.
                   </p>
                 </div>
               </div>
