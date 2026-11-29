@@ -18,6 +18,7 @@ import {
 import type { PublicClientCard, PublicHistoryItem } from "@/lib/my-cabinet"
 import { TelegramIcon, WhatsAppIcon, MaxIcon } from "@/components/icons"
 import { MAX_URL, getWhatsAppUrl } from "@/lib/contacts"
+import { reachGoal, GOAL_LK_LOGIN } from "@/lib/analytics"
 
 interface LoginLandingProps {
   initialError?: string
@@ -133,6 +134,7 @@ export default function LoginLanding({
 
           if (pollData.status === "verified" && (pollData.activeOrder || pollData.isAdmin)) {
             stopPolling()
+            reachGoal(GOAL_LK_LOGIN, { method: "telegram", isAdmin: Boolean(pollData.isAdmin) })
             onAuthorized(
               pollData.activeOrder || null,
               pollData.historyOrders || [],
@@ -196,6 +198,7 @@ export default function LoginLanding({
         return
       }
 
+      reachGoal(GOAL_LK_LOGIN, { method: "code" })
       onAuthorized(data.activeOrder, data.historyOrders || [])
     } catch {
       setStatus("error")

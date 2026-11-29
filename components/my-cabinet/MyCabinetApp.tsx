@@ -5,6 +5,7 @@ import type { PublicClientCard, PublicHistoryItem } from "@/lib/my-cabinet"
 import LoginLanding from "./LoginLanding"
 import ClientDashboard from "./ClientDashboard"
 import AdminClientBar, { type AdminClientListItem } from "./AdminClientBar"
+import { reachGoal, GOAL_LK_LEAD } from "@/lib/analytics"
 
 export default function MyCabinetApp() {
   const [authStatus, setAuthStatus] = useState<"pending" | "unauthorized" | "authorized">("pending")
@@ -131,6 +132,8 @@ export default function MyCabinetApp() {
     if (!res.ok || !data.success) {
       throw new Error(data.error || "Не удалось отправить заявку")
     }
+
+    reachGoal(GOAL_LK_LEAD, { source: "my_cabinet" })
 
     if (data.activeOrder) {
       setClientData(data.activeOrder)

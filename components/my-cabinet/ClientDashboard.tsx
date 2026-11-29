@@ -32,6 +32,13 @@ import type { PublicClientCard, PublicHistoryItem } from "@/lib/my-cabinet"
 import { parseDateFlexible } from "@/lib/my-cabinet"
 import LicensePlateWidget from "./LicensePlateWidget"
 import { MessengerButtonsCompact } from "@/components/messenger-buttons"
+import {
+  reachGoal,
+  GOAL_LK_ACTION,
+  GOAL_LK_REVIEW_CLICK,
+  GOAL_LK_REVIEW_SUBMIT,
+  GOAL_LK_REFERRAL_COPY,
+} from "@/lib/analytics"
 
 interface ClientDashboardProps {
   client: PublicClientCard
@@ -103,6 +110,7 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
   }, [client.loyalty])
 
   const handlePlatformClick = (platform: "yandex" | "avito") => {
+    reachGoal(GOAL_LK_REVIEW_CLICK, { platform })
     try {
       fetch("/api/my/review", {
         method: "POST",
@@ -165,6 +173,7 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
   const handleCopyInvite = async () => {
     try {
       await navigator.clipboard.writeText(inviteUrl)
+      reachGoal(GOAL_LK_REFERRAL_COPY, { method: "copy" })
       setCopiedInvite(true)
       setTimeout(() => setCopiedInvite(false), 2500)
     } catch {
@@ -173,6 +182,7 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
   }
 
   const handleInvite = async () => {
+    reachGoal(GOAL_LK_REFERRAL_COPY, { method: "share" })
     const text =
       "Рекомендую ОТЕЛЬШИН в Симферополе! Удобное сезонное хранение шин с бесплатным вывозом от дома."
     if (navigator.share) {
@@ -208,6 +218,7 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
       if (!res.ok || !data.success) {
         setReviewError(data.error || "Не удалось отправить отзыв")
       } else {
+        reachGoal(GOAL_LK_REVIEW_SUBMIT, { platform: "site", rating: reviewRating })
         if (data.loyalty) setLoyalty(data.loyalty)
         setShowSiteReview(false)
         // Автоматически копируем текст отзыва в буфер, чтобы клиент мог в 1 клик вставить на Яндекс/Авито
@@ -347,12 +358,13 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
         {!showHistory && (
           <div className="grid grid-cols-3 gap-2.5">
             <button
-              onClick={() =>
+              onClick={() => {
+                reachGoal(GOAL_LK_ACTION, { action: "pickup" })
                 setQuickAction({
                   title: "Заказать выдачу шин",
                   message: `Здравствуйте! Хочу забрать шины со склада${contractSuffix}. Подскажите, когда удобно?`,
                 })
-              }
+              }}
               className="bg-white hover:bg-blue-50/70 active:scale-[0.97] border border-gray-200/80 rounded-2xl p-3 flex flex-col items-center text-center gap-1.5 shadow-sm transition-all"
             >
               <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -364,12 +376,13 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
             </button>
 
             <button
-              onClick={() =>
+              onClick={() => {
+                reachGoal(GOAL_LK_ACTION, { action: "tire_service" })
                 setQuickAction({
                   title: "Доставка в шиномонтаж",
                   message: `Здравствуйте! Хочу заказать доставку колёс к боксу шиномонтажа${contractSuffix}.`,
                 })
-              }
+              }}
               className="bg-white hover:bg-emerald-50/70 active:scale-[0.97] border border-gray-200/80 rounded-2xl p-3 flex flex-col items-center text-center gap-1.5 shadow-sm transition-all"
             >
               <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -381,12 +394,13 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
             </button>
 
             <button
-              onClick={() =>
+              onClick={() => {
+                reachGoal(GOAL_LK_ACTION, { action: "extend" })
                 setQuickAction({
                   title: "Продлить хранение",
                   message: `Здравствуйте! Хочу продлить срок хранения шин${contractSuffix}.`,
                 })
-              }
+              }}
               className="bg-white hover:bg-purple-50/70 active:scale-[0.97] border border-gray-200/80 rounded-2xl p-3 flex flex-col items-center text-center gap-1.5 shadow-sm transition-all"
             >
               <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
