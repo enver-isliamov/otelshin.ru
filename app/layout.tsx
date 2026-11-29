@@ -1,7 +1,7 @@
 import type React from "react"
 import type { Metadata, Viewport } from "next"
 import { Inter } from "next/font/google"
-import { headers } from "next/headers"
+import { headers, cookies } from "next/headers"
 import "./globals.css"
 import MetrikaTracker from "@/components/metrika-tracker"
 import SiteShell from "@/components/site-shell"
@@ -97,6 +97,8 @@ export default async function RootLayout({
   const headersList = await headers()
   const host = headersList.get("x-forwarded-host") || headersList.get("host") || ""
   const initialIsCabinet = host.startsWith("my.")
+  const cookieStore = await cookies()
+  const skipMetrika = cookieStore.get("otelshin_no_track")?.value === "1"
 
   return (
     <html lang="ru">
@@ -196,14 +198,16 @@ export default async function RootLayout({
         />
       </head>
       <body className={inter.className}>
-        <MetrikaTracker />
+        {!skipMetrika && <MetrikaTracker />}
         <SiteShell initialIsCabinet={initialIsCabinet}>{children}</SiteShell>
 
-        {/* Yandex.Metrika counter */}
-        <script
-          type="text/javascript"
-          dangerouslySetInnerHTML={{
-            __html: `
+        {!skipMetrika && (
+          <>
+            {/* Yandex.Metrika counter */}
+            <script
+              type="text/javascript"
+              dangerouslySetInnerHTML={{
+                __html: `
               (function(m,e,t,r,i,k,a){
                   m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
                   m[i].l=1*new Date();
@@ -213,13 +217,15 @@ export default async function RootLayout({
 
               ym(97808515, 'init', {webvisor:true, clickmap:true, accurateTrackBounce:true, trackLinks:true});
             `,
-          }}
-        />
-        <noscript>
-          <div>
-            <img src="https://mc.yandex.ru/watch/97808515" style={{ position: 'absolute', left: '-9999px' }} alt="" />
-          </div>
-        </noscript>
+              }}
+            />
+            <noscript>
+              <div>
+                <img src="https://mc.yandex.ru/watch/97808515" style={{ position: 'absolute', left: '-9999px' }} alt="" />
+              </div>
+            </noscript>
+          </>
+        )}
       </body>
     </html>
   )

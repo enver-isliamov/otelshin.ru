@@ -125,6 +125,15 @@ export async function GET(req: NextRequest) {
         historyOrders,
       })
       attachSessionCookie(response, phoneLast10, isAdmin)
+      if (isAdmin) {
+        const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || ""
+        response.cookies.set("otelshin_no_track", "1", {
+          path: "/",
+          maxAge: 365 * 24 * 60 * 60,
+          sameSite: "lax",
+          ...(host.endsWith("otelshin.ru") ? { domain: ".otelshin.ru" } : {}),
+        })
+      }
       return response
     }
 

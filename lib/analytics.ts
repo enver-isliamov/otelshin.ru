@@ -21,6 +21,9 @@ declare global {
 
 export function reachGoal(goalName: string, params?: Record<string, any>) {
   if (typeof window !== "undefined") {
+    if (document.cookie.includes("otelshin_no_track=1")) {
+      return
+    }
     try {
       if (typeof window.ym === "function") {
         window.ym(YANDEX_METRIKA_ID, "reachGoal", goalName, params)

@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
 import { getSessionFromCookies, findClientOrdersByPhone, clearSessionCookie } from "@/lib/my-session"
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await getSessionFromCookies()
     if (!session) {
@@ -15,12 +15,22 @@ export async function GET() {
       return res
     }
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       authenticated: true,
       isAdmin: session.isAdmin,
       activeOrder,
       historyOrders,
     })
+    if (session.isAdmin && req.cookies.get("otelshin_no_track")?.value !== "1") {
+      const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || ""
+      res.cookies.set("otelshin_no_track", "1", {
+        path: "/",
+        maxAge: 365 * 24 * 60 * 60,
+        sameSite: "lax",
+        ...(host.endsWith("otelshin.ru") ? { domain: ".otelshin.ru" } : {}),
+      })
+    }
+    return res
   } catch (err) {
     console.error("GET /api/my/me error:", err)
     return NextResponse.json({ error: "Ошибка проверки сессии" }, { status: 500 })
