@@ -7,7 +7,7 @@ import { Phone, Circle, User } from "lucide-react"
 import { CALL_PHONE, CALL_PHONE_RAW, MAX_URL, getWhatsAppUrl, getTelegramUrl } from "@/lib/contacts"
 import { reachGoal, GOAL_PHONE_CLICK, GOAL_WHATSAPP_CLICK, GOAL_TELEGRAM_CLICK, GOAL_MAX_CLICK, GOAL_LK_CLICK } from "@/lib/analytics"
 import { WhatsAppIcon, TelegramIcon, MaxIcon } from "@/components/icons"
-import { OrganizationRatingBadge } from "@/components/rating-badge"
+import { HeaderRatingBadge } from "@/components/rating-badge"
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
@@ -127,11 +127,7 @@ export default function Header() {
               Забронировать
             </Link>
 
-            <OrganizationRatingBadge
-              variant="compact"
-              location="header_desktop"
-              className="hidden xl:inline-flex flex-shrink-0"
-            />
+            <HeaderRatingBadge className="hidden xl:inline-flex flex-shrink-0" />
           </div>
 
           {/* Mobile Actions: Phone + Messengers (Strictly no horizontal overflow) */}

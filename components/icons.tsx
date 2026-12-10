@@ -63,3 +63,18 @@ export function AvitoIcon({ className = "w-4 h-4", ...props }: React.SVGProps<SV
     </svg>
   )
 }
+
+/**
+ * Иконка метки Яндекс.Карт
+ */
+export function YandexMapsPinIcon({ className = "w-4 h-4", ...props }: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>
+      <path
+        d="M12 2C7.58 2 4 5.47 4 9.75c0 2.14.9 4.08 2.34 5.48C7.79 16.63 11.2 18.66 11.4 20.8c.03.32.27.58.6.58s.57-.26.6-.58c.2-2.14 3.61-4.17 5.06-5.57C19.1 13.83 20 11.89 20 9.75 20 5.47 16.42 2 12 2Z"
+        fill="#FF3D00"
+      />
+      <circle cx="12" cy="9.75" r="2.75" fill="#FFFFFF" />
+    </svg>
+  )
+}

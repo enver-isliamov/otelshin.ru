@@ -161,7 +161,7 @@ export default function Footer() {
               </div>
             </div>
             <div className="mt-5">
-              <YandexOfficialRatingBadge theme="dark" />
+              <YandexOfficialRatingBadge theme="dark" className="rounded-lg border border-gray-800" />
             </div>
           </div>
         </div>

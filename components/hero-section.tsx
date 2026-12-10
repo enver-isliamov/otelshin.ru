@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button"
 import { ArrowRight, Sparkles, MapPin, ShieldCheck, Heart } from "lucide-react"
-import { OrganizationRatingBadge } from "@/components/rating-badge"
+import { HeroRatingsBar } from "@/components/rating-badge"
 
 export default function HeroSection() {
   return (
@@ -48,7 +48,7 @@ export default function HeroSection() {
           </div>
 
           {/* CTA Buttons */}
-          <div className="flex flex-col sm:flex-row gap-3 lg:gap-4 justify-center mb-8 lg:mb-12 max-w-md sm:max-w-none mx-auto">
+          <div className="flex flex-col sm:flex-row gap-3 lg:gap-4 justify-center mb-6 lg:mb-8 max-w-md sm:max-w-none mx-auto">
             <Button
               size="lg"
               className="bg-blue-600 hover:bg-blue-700 text-white px-6 lg:px-8 py-3 rounded-xl font-semibold shadow-md transition-all duration-300 hover:scale-105 hover:shadow-xl relative overflow-hidden group w-full sm:w-auto"
@@ -80,9 +80,9 @@ export default function HeroSection() {
             </Button>
           </div>
 
-          {/* Statistics & Organization Rating */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 max-w-2xl mx-auto">
-            <div className="grid grid-cols-3 gap-2 sm:gap-5 w-full max-w-xs sm:max-w-md bg-white/90 backdrop-blur-sm p-3.5 sm:p-4 rounded-2xl border border-gray-100 shadow-sm">
+          {/* Statistics & Organization Ratings (Avito + Yandex) */}
+          <div className="flex flex-col items-center gap-3 sm:gap-4">
+            <div className="grid grid-cols-3 gap-2 sm:gap-6 w-full max-w-xs sm:max-w-md mx-auto bg-white/90 backdrop-blur-sm p-3.5 sm:p-4 rounded-2xl border border-gray-100 shadow-sm">
               <div className="text-center">
                 <div className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-blue-600 mb-0.5">0 ₽</div>
                 <div className="text-[10px] sm:text-xs text-gray-500 font-medium leading-tight">Бесплатный выезд</div>
@@ -97,7 +97,7 @@ export default function HeroSection() {
               </div>
             </div>
 
-            <OrganizationRatingBadge location="hero" variant="default" className="flex-shrink-0" />
+            <HeroRatingsBar />
           </div>
         </div>
       </div>
