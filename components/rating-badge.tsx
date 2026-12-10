@@ -2,7 +2,7 @@
 
 import type React from "react"
 import Link from "next/link"
-import { AvitoIcon, YandexMapsPinIcon } from "@/components/icons"
+import { AvitoIcon } from "@/components/icons"
 import { GOAL_RATING_BADGE_CLICK, reachGoal } from "@/lib/analytics"
 import { cn } from "@/lib/utils"
 
@@ -12,7 +12,7 @@ function GoldStar({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      fill="#F59E0B"
+      fill="#FFB800"
       aria-hidden="true"
       className={className}
       xmlns="http://www.w3.org/2000/svg"
@@ -35,40 +35,42 @@ function scrollToTestimonials(
   }
 }
 
-interface HeaderRatingBadgeProps {
+interface AvitoRatingBadgeProps {
+  location?: string
   className?: string
 }
 
 /**
- * Компактный бейдж рейтинга для шапки сайта в едином стиле с кнопками OtelShin.
+ * Самостоятельный бейдж рейтинга Авито (150×50 px — в точных пропорциях виджета Яндекса).
  */
-export function HeaderRatingBadge({ className }: HeaderRatingBadgeProps) {
+export function AvitoRatingBadge({ location = "hero", className }: AvitoRatingBadgeProps) {
   return (
     <Link
       href="/#testimonials"
-      onClick={(e) => scrollToTestimonials(e, "header_desktop", "header_combined")}
-      aria-label="Рейтинг ОТЕЛЬШИН 5,0 — отзывы на Авито и Яндекс.Картах"
-      title="Смотреть отзывы клиентов ОТЕЛЬШИН"
+      onClick={(e) => scrollToTestimonials(e, location, "avito")}
+      aria-label="Рейтинг ОТЕЛЬШИН 5,0 на Авито — перейти к отзывам"
+      title="Смотреть отзывы клиентов на Авито"
       className={cn(
-        "rounded-lg bg-white hover:bg-blue-50/70 border border-gray-200 hover:border-blue-400 shadow-sm px-2.5 py-1 transition-all duration-200 select-none no-underline inline-flex flex-col items-start justify-center",
+        "inline-flex flex-col items-start justify-center w-[150px] h-[50px] px-2.5 rounded-lg bg-[#F6F6F6] hover:bg-[#EFEFEF] ring-1 ring-black/[0.06] hover:ring-blue-400/60 shadow-sm hover:shadow transition-all duration-200 select-none no-underline flex-shrink-0",
         className
       )}
     >
-      <div className="flex items-center gap-1">
-        <AvitoIcon className="w-3.5 h-3.5 flex-shrink-0" />
-        <YandexMapsPinIcon className="w-3.5 h-3.5 -ml-0.5 flex-shrink-0" />
-        <span className="text-[13px] font-extrabold text-gray-900 leading-none tracking-tight tabular-nums ml-0.5">
-          5,0
-        </span>
-        <span className="flex items-center gap-0.5" aria-hidden="true">
+      <div className="flex items-center w-full">
+        <div className="flex items-center gap-1.5">
+          <AvitoIcon className="w-4 h-4 flex-shrink-0" />
+          <span className="text-[15px] font-bold text-gray-900 leading-none tracking-tight tabular-nums">
+            5,0
+          </span>
+        </div>
+        <span className="flex items-center gap-px ml-auto" aria-hidden="true">
           {Array.from({ length: 5 }).map((_, index) => (
-            <GoldStar key={index} className="w-2.5 h-2.5" />
+            <GoldStar key={index} className="w-3.5 h-3.5" />
           ))}
         </span>
       </div>
-      <div className="mt-0.5">
-        <span className="text-[9.5px] leading-none text-gray-500 font-medium whitespace-nowrap">
-          Отзывы • Авито и Яндекс
+      <div className="mt-1">
+        <span className="text-[10px] leading-none text-[#4D4D4D] font-normal whitespace-nowrap">
+          Рейтинг на Авито
         </span>
       </div>
     </Link>
@@ -81,7 +83,7 @@ interface YandexOfficialRatingBadgeProps {
 }
 
 /**
- * Официальный бейдж рейтинга Яндекс Бизнеса.
+ * Официальный бейдж рейтинга Яндекс Бизнеса (150×50 px).
  * Как только на Яндекс.Картах для организации 182638846687 накопится достаточно оценок
  * и появится числовой рейтинг, виджет автоматически обновится и покажет живую оценку и жёлтые звёзды.
  */
@@ -94,7 +96,15 @@ export function YandexOfficialRatingBadge({
   }`
 
   return (
-    <div className={cn("inline-block w-[150px] h-[50px] rounded-xl overflow-hidden flex-shrink-0", className)}>
+    <div
+      className={cn(
+        "inline-block w-[150px] h-[50px] rounded-lg overflow-hidden flex-shrink-0 transition-all duration-200",
+        theme === "dark"
+          ? "bg-[#242528] ring-1 ring-white/10"
+          : "bg-[#F6F6F6] ring-1 ring-black/[0.06] hover:ring-blue-400/60 shadow-sm hover:shadow",
+        className
+      )}
+    >
       <iframe
         src={src}
         width={150}
@@ -112,46 +122,13 @@ interface HeroRatingsBarProps {
 }
 
 /**
- * Панель рейтингов для первого экрана: объединяет карточку Авито и официальный виджет Яндекса.
+ * Независимые бейджи рейтингов Авито и Яндекса на первом экране (без внешней коробки).
  */
 export function HeroRatingsBar({ className }: HeroRatingsBarProps) {
   return (
-    <div
-      className={cn(
-        "inline-flex flex-wrap sm:flex-nowrap items-center justify-center gap-2.5 sm:gap-3 bg-white/90 backdrop-blur-sm px-2.5 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl border border-gray-100 shadow-sm",
-        className
-      )}
-    >
-      <Link
-        href="/#testimonials"
-        onClick={(e) => scrollToTestimonials(e, "hero", "avito")}
-        aria-label="Рейтинг ОТЕЛЬШИН 5,0 на Авито — перейти к отзывам"
-        title="Смотреть отзывы клиентов на Авито"
-        className="h-[50px] min-w-[150px] px-3.5 rounded-xl bg-slate-50/90 hover:bg-blue-50/70 border border-gray-200/70 hover:border-blue-300 transition-all duration-200 inline-flex flex-col items-start justify-center select-none no-underline"
-      >
-        <div className="flex items-center gap-1.5">
-          <AvitoIcon className="w-4 h-4 flex-shrink-0" />
-          <span className="text-[16px] font-extrabold text-gray-900 leading-none tracking-tight tabular-nums">
-            5,0
-          </span>
-          <span className="flex items-center gap-0.5" aria-hidden="true">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <GoldStar key={index} className="w-3.5 h-3.5" />
-            ))}
-          </span>
-        </div>
-        <div className="mt-1">
-          <span className="text-[10.5px] leading-none text-gray-500 font-medium whitespace-nowrap">
-            Рейтинг на Авито
-          </span>
-        </div>
-      </Link>
-
-      <div className="hidden sm:block w-px h-8 bg-gray-200/80" aria-hidden="true" />
-
-      <div className="inline-flex items-center justify-center h-[50px] w-[150px] rounded-xl overflow-hidden border border-gray-200/70 hover:border-blue-300 transition-colors flex-shrink-0 bg-[#F6F6F6]">
-        <YandexOfficialRatingBadge theme="light" className="rounded-none" />
-      </div>
+    <div className={cn("flex flex-wrap items-center justify-center gap-3", className)}>
+      <AvitoRatingBadge location="hero" />
+      <YandexOfficialRatingBadge theme="light" />
     </div>
   )
 }

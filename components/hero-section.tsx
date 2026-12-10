@@ -81,7 +81,7 @@ export default function HeroSection() {
           </div>
 
           {/* Statistics & Organization Ratings (Avito + Yandex) */}
-          <div className="flex flex-col items-center gap-3 sm:gap-4">
+          <div className="flex flex-col items-center gap-4">
             <div className="grid grid-cols-3 gap-2 sm:gap-6 w-full max-w-xs sm:max-w-md mx-auto bg-white/90 backdrop-blur-sm p-3.5 sm:p-4 rounded-2xl border border-gray-100 shadow-sm">
               <div className="text-center">
                 <div className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-blue-600 mb-0.5">0 ₽</div>
