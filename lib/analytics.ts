@@ -12,6 +12,7 @@ export const GOAL_LK_ACTION = "lk_quick_action"
 export const GOAL_LK_REVIEW_CLICK = "lk_review_click"
 export const GOAL_LK_REVIEW_SUBMIT = "lk_review_submit"
 export const GOAL_LK_REFERRAL_COPY = "lk_referral_copy"
+export const GOAL_RATING_BADGE_CLICK = "rating_badge_click"
 
 declare global {
   interface Window {

@@ -5,6 +5,7 @@ import { Phone, MapPin, Clock, Circle } from "lucide-react"
 import { CALL_PHONE, CALL_PHONE_RAW, MESSENGER_PHONE, MAX_URL, getWhatsAppUrl, getTelegramUrl } from "@/lib/contacts"
 import { reachGoal, GOAL_PHONE_CLICK, GOAL_WHATSAPP_CLICK, GOAL_TELEGRAM_CLICK, GOAL_MAX_CLICK } from "@/lib/analytics"
 import { WhatsAppIcon, TelegramIcon, MaxIcon } from "@/components/icons"
+import { YandexOfficialRatingBadge } from "@/components/rating-badge"
 
 export default function Footer() {
   const footerMessage = "Здравствуйте! Хочу узнать про сезонное хранение шин в Симферополе."
@@ -158,6 +159,9 @@ export default function Footer() {
                 <p>Ежедневно: 9:00 - 21:00</p>
                 <p className="text-xs text-gray-500 mt-1">Всегда на связи в мессенджерах</p>
               </div>
+            </div>
+            <div className="mt-5">
+              <YandexOfficialRatingBadge theme="dark" />
             </div>
           </div>
         </div>

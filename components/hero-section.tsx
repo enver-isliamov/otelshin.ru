@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button"
 import { ArrowRight, Sparkles, MapPin, ShieldCheck, Heart } from "lucide-react"
+import { OrganizationRatingBadge } from "@/components/rating-badge"
 
 export default function HeroSection() {
   return (
@@ -79,20 +80,24 @@ export default function HeroSection() {
             </Button>
           </div>
 
-          {/* Statistics */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-6 max-w-xs sm:max-w-md mx-auto bg-white/90 backdrop-blur-sm p-3.5 sm:p-4 rounded-2xl border border-gray-100 shadow-sm">
-            <div className="text-center">
-              <div className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-blue-600 mb-0.5">0 ₽</div>
-              <div className="text-[10px] sm:text-xs text-gray-500 font-medium leading-tight">Бесплатный выезд</div>
+          {/* Statistics & Organization Rating */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 max-w-2xl mx-auto">
+            <div className="grid grid-cols-3 gap-2 sm:gap-5 w-full max-w-xs sm:max-w-md bg-white/90 backdrop-blur-sm p-3.5 sm:p-4 rounded-2xl border border-gray-100 shadow-sm">
+              <div className="text-center">
+                <div className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-blue-600 mb-0.5">0 ₽</div>
+                <div className="text-[10px] sm:text-xs text-gray-500 font-medium leading-tight">Бесплатный выезд</div>
+              </div>
+              <div className="text-center border-x border-gray-100 px-1">
+                <div className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-emerald-600 mb-0.5">30 мин</div>
+                <div className="text-[10px] sm:text-xs text-gray-500 font-medium leading-tight">По Симферополю</div>
+              </div>
+              <div className="text-center">
+                <div className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-purple-600 mb-0.5">100%</div>
+                <div className="text-[10px] sm:text-xs text-gray-500 font-medium leading-tight">Без тяжестей</div>
+              </div>
             </div>
-            <div className="text-center border-x border-gray-100 px-1">
-              <div className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-emerald-600 mb-0.5">30 мин</div>
-              <div className="text-[10px] sm:text-xs text-gray-500 font-medium leading-tight">По Симферополю</div>
-            </div>
-            <div className="text-center">
-              <div className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-purple-600 mb-0.5">100%</div>
-              <div className="text-[10px] sm:text-xs text-gray-500 font-medium leading-tight">Без тяжестей</div>
-            </div>
+
+            <OrganizationRatingBadge location="hero" variant="default" className="flex-shrink-0" />
           </div>
         </div>
       </div>

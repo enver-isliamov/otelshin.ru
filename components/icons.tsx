@@ -49,3 +49,17 @@ export function MaxIcon({ className = "w-4 h-4", ...props }: React.SVGProps<SVGS
     </svg>
   )
 }
+
+/**
+ * Логотип Авито (четыре фирменных круга)
+ */
+export function AvitoIcon({ className = "w-4 h-4", ...props }: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>
+      <circle cx="7.5" cy="7.5" r="5" fill="#965EEB" />
+      <circle cx="17.5" cy="6.5" r="3" fill="#00AAFF" />
+      <circle cx="7" cy="17.5" r="3.5" fill="#04E061" />
+      <circle cx="16.5" cy="16.5" r="5.5" fill="#FF4053" />
+    </svg>
+  )
+}

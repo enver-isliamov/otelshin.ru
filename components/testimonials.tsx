@@ -3,17 +3,7 @@
 import { useState, useEffect } from "react"
 import { Star, ChevronLeft, ChevronRight } from "lucide-react"
 import YandexReviewsWidget from "@/components/yandex-reviews-widget"
-
-function AvitoLogo({ className = "w-4 h-4" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="7.5" cy="7.5" r="5" fill="#965EEB" />
-      <circle cx="17.5" cy="6.5" r="3" fill="#00AAFF" />
-      <circle cx="7" cy="17.5" r="3.5" fill="#04E061" />
-      <circle cx="16.5" cy="16.5" r="5.5" fill="#FF4053" />
-    </svg>
-  )
-}
+import { AvitoIcon } from "@/components/icons"
 
 export default function Testimonials() {
   const [currentIndex, setCurrentIndex] = useState(0)
@@ -178,7 +168,7 @@ export default function Testimonials() {
   const handleMouseLeave = () => setIsAutoPlaying(true)
 
   return (
-    <section className="py-10 md:py-16 bg-gradient-to-br from-gray-50 to-blue-50">
+    <section id="testimonials" className="py-10 md:py-16 bg-gradient-to-br from-gray-50 to-blue-50 scroll-mt-16">
       <div className="container mx-auto px-4">
         <div className="text-center mb-6 md:mb-12">
           <h2 className="text-2xl md:text-4xl font-bold text-gray-900 mb-4">Отзывы наших клиентов</h2>
@@ -218,7 +208,7 @@ export default function Testimonials() {
                           className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 px-2.5 py-0.5 rounded-full transition-colors"
                           title="Оригинал отзыва в профиле на Авито"
                         >
-                          <AvitoLogo className="w-3.5 h-3.5 flex-shrink-0" />
+                          <AvitoIcon className="w-3.5 h-3.5 flex-shrink-0" />
                           <span>Отзыв с Авито</span>
                         </a>
                       )}
