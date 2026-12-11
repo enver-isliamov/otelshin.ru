@@ -66,7 +66,7 @@ export default function Footer() {
               </li>
               <li>
                 <a
-                  href="https://lk.otelshin.ru"
+                  href="https://my.otelshin.ru"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-blue-400 hover:text-blue-300 transition-colors flex items-center gap-1"

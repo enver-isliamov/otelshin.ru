@@ -12,7 +12,7 @@ export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
 
   const headerMessage = "Здравствуйте! Хочу узнать про сезонное хранение шин в Симферополе."
-  const LK_URL = "https://lk.otelshin.ru"
+  const LK_URL = "https://my.otelshin.ru"
 
   return (
     <header className="bg-white shadow-sm sticky top-0 z-50 w-full max-w-full overflow-hidden">
