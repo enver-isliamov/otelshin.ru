@@ -437,36 +437,6 @@ export default function LoginLanding({
                   <Check className="w-5 h-5 text-white stroke-[3]" />
                   <span>Оставить заявку на хранение</span>
                 </button>
-                <p className="text-[11px] text-center text-[#606770] leading-snug px-1">
-                  Нажимая «Оставить заявку», вы соглашаетесь с{" "}
-                  <a
-                    href="https://www.otelshin.ru/personal-data"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[#007bff] hover:underline"
-                  >
-                    обработкой ПДн
-                  </a>
-                  ,{" "}
-                  <a
-                    href="https://www.otelshin.ru/privacy"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[#007bff] hover:underline"
-                  >
-                    политикой конфиденциальности
-                  </a>{" "}
-                  и{" "}
-                  <a
-                    href="https://www.otelshin.ru/dogovor"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[#007bff] hover:underline"
-                  >
-                    публичной офертой
-                  </a>
-                  .
-                </p>
                 <button
                   type="button"
                   onClick={() => {
@@ -618,36 +588,38 @@ export default function LoginLanding({
               </form>
             )}
 
-            <div className="mt-3 pt-2.5 border-t border-gray-100 text-center text-[10px] text-[#8a929a] space-y-0.5">
-              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
-                <a
-                  href="https://www.otelshin.ru/privacy"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-[#606770] hover:underline"
-                >
-                  Политика конфиденциальности
-                </a>
-                <span aria-hidden="true">·</span>
+            <div className="mt-3 pt-2.5 border-t border-gray-100 text-center text-[10.5px] text-[#606770] leading-snug space-y-1">
+              <p>
+                Авторизуясь в кабинете или отправляя заявку, вы соглашаетесь с{" "}
                 <a
                   href="https://www.otelshin.ru/personal-data"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-[#606770] hover:underline"
+                  className="text-[#007bff] hover:underline"
                 >
-                  Обработка ПДн
+                  обработкой персональных данных
                 </a>
-                <span aria-hidden="true">·</span>
+                ,{" "}
+                <a
+                  href="https://www.otelshin.ru/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#007bff] hover:underline"
+                >
+                  политикой конфиденциальности
+                </a>{" "}
+                и{" "}
                 <a
                   href="https://www.otelshin.ru/dogovor"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-[#606770] hover:underline"
+                  className="text-[#007bff] hover:underline"
                 >
-                  Публичная оферта
+                  публичной офертой
                 </a>
-              </div>
-              <p>© Все права защищены. 2026</p>
+                .
+              </p>
+              <p className="text-[10px] text-[#8a929a]">© Все права защищены. 2026</p>
             </div>
           </div>
         </div>

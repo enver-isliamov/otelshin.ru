@@ -134,11 +134,8 @@ export default function TariffModal({ isOpen, onClose, tariff }: TariffModalProp
         {/* Content */}
         <div className="p-6">
           {/* Header */}
-          <div className="text-center mb-5">
-            <div className="inline-flex items-center justify-center w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl mb-3 shadow-lg">
-              <Sparkles className="w-6 h-6 text-white" />
-            </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-1">Бронирование тарифа</h3>
+          <div className="text-center mb-4 pt-1">
+            <h3 className="text-xl font-bold text-gray-900 mb-2">Бронирование тарифа</h3>
             <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg p-2.5 mb-2">
               <div className="font-semibold text-blue-600 text-sm">{tariff.name}</div>
               <div className="text-base font-bold text-gray-900">{tariff.price}</div>
