@@ -5,7 +5,7 @@ import { YandexMapsPinIcon } from "@/components/icons"
 
 export default function YandexReviewsWidget() {
   return (
-    <div className="mt-10 md:mt-12 max-w-4xl mx-auto">
+    <div className="mt-10 md:mt-12 max-w-6xl mx-auto">
       <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
         <div className="px-4 sm:px-6 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-gray-50/80 to-white">
           <div className="flex items-center gap-2.5">
