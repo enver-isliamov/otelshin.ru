@@ -12,7 +12,7 @@ export default function Footer() {
 
   return (
     <footer className="bg-gray-900 text-white">
-      <div className="container mx-auto px-4 py-12">
+      <div className="container mx-auto px-4 py-8 md:py-12">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Company Info */}
           <div>
@@ -56,7 +56,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link href="/dogovor" className="text-gray-400 hover:text-white transition-colors">
-                  Договор
+                  Публичная оферта
                 </Link>
               </li>
               <li>
@@ -166,8 +166,45 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="border-t border-gray-800 mt-8 pt-8 text-center text-gray-400 text-sm">
-          <p>&copy; {new Date().getFullYear()} OtelShin. Хранение шин в Симферополе. Все права защищены.</p>
+        <div className="border-t border-gray-800 mt-8 pt-6 text-center space-y-3">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs sm:text-sm">
+            <Link
+              href="/privacy"
+              className="text-gray-400 hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Политика конфиденциальности
+            </Link>
+            <span className="text-gray-700 hidden sm:inline" aria-hidden="true">
+              •
+            </span>
+            <Link
+              href="/personal-data"
+              className="text-gray-400 hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Обработка персональных данных
+            </Link>
+            <span className="text-gray-700 hidden sm:inline" aria-hidden="true">
+              •
+            </span>
+            <Link
+              href="/dogovor"
+              className="text-gray-400 hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Публичная оферта
+            </Link>
+          </div>
+          <div className="text-gray-400 text-xs sm:text-sm space-y-1">
+            <p>&copy; Все права защищены. 2026</p>
+            <p className="text-gray-500 text-xs">
+              Весь контент сайта защищён авторским правом и принадлежит правообладателю.
+            </p>
+            <p className="text-gray-500 text-[11px] pt-0.5">
+              OtelShin • Самозанятый Ислямов Э. Я. •{" "}
+              <a href="mailto:enver@isliamov.ru" className="hover:text-gray-300 transition-colors">
+                enver@isliamov.ru
+              </a>
+            </p>
+          </div>
         </div>
       </div>
 

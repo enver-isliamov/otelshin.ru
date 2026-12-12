@@ -921,6 +921,28 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                       >
                         {reviewSubmitting ? "Отправляем..." : "Отправить на модерацию"}
                       </button>
+
+                      <p className="text-[11px] text-gray-400 text-center leading-snug">
+                        Нажимая «Отправить на модерацию», вы соглашаетесь с{" "}
+                        <a
+                          href="https://www.otelshin.ru/personal-data"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-600 hover:underline"
+                        >
+                          обработкой персональных данных
+                        </a>{" "}
+                        и{" "}
+                        <a
+                          href="https://www.otelshin.ru/privacy"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-600 hover:underline"
+                        >
+                          политикой конфиденциальности
+                        </a>
+                        .
+                      </p>
                     </form>
                   )}
                 </div>
@@ -1012,6 +1034,41 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                 location="my_cabinet_support"
               />
             </div>
+
+            <footer className="pt-4 pb-2 text-center space-y-2">
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[#606770]">
+                <a
+                  href="https://www.otelshin.ru/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#1c1e21] hover:underline"
+                >
+                  Политика конфиденциальности
+                </a>
+                <span aria-hidden="true">·</span>
+                <a
+                  href="https://www.otelshin.ru/personal-data"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#1c1e21] hover:underline"
+                >
+                  Обработка персональных данных
+                </a>
+                <span aria-hidden="true">·</span>
+                <a
+                  href="https://www.otelshin.ru/dogovor"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#1c1e21] hover:underline"
+                >
+                  Публичная оферта
+                </a>
+              </div>
+              <div className="text-[11px] text-[#8a929a] space-y-0.5">
+                <p>© Все права защищены. 2026</p>
+                <p>Весь контент сайта защищён авторским правом и принадлежит правообладателю.</p>
+              </div>
+            </footer>
           </>
         )}
       </div>

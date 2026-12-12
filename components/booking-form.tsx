@@ -113,6 +113,37 @@ export default function BookingForm() {
             <Button type="submit" size="lg" className="w-full bg-blue-600 hover:bg-blue-700">
               Отправить заявку
             </Button>
+
+            <p className="text-xs text-gray-500 text-center leading-relaxed">
+              Нажимая «Отправить заявку», вы соглашаетесь с{" "}
+              <a
+                href="/personal-data"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-600 hover:underline"
+              >
+                обработкой персональных данных
+              </a>
+              ,{" "}
+              <a
+                href="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-600 hover:underline"
+              >
+                политикой конфиденциальности
+              </a>{" "}
+              и условиями{" "}
+              <a
+                href="/dogovor"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-600 hover:underline"
+              >
+                публичной оферты
+              </a>
+              .
+            </p>
           </form>
         </div>
       </div>

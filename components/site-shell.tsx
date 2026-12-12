@@ -32,9 +32,7 @@ export default function SiteShell({
     <div className="pb-16 md:pb-0">
       <Header />
       <main>{children}</main>
-      <div className="hidden md:block">
-        <Footer />
-      </div>
+      <Footer />
       <MobileBottomNav />
     </div>
   )

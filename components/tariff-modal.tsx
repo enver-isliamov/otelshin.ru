@@ -236,7 +236,33 @@ export default function TariffModal({ isOpen, onClose, tariff }: TariffModalProp
           {/* Privacy */}
           <p className="mt-4 text-xs text-gray-400 text-center leading-relaxed">
             Нажимая &quot;Оформить заявку&quot;, вы соглашаетесь с{" "}
-            <span className="text-blue-500 hover:text-blue-600 cursor-pointer">обработкой персональных данных</span>
+            <a
+              href="/personal-data"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-500 hover:text-blue-600 underline underline-offset-2"
+            >
+              обработкой персональных данных
+            </a>
+            ,{" "}
+            <a
+              href="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-500 hover:text-blue-600 underline underline-offset-2"
+            >
+              политикой конфиденциальности
+            </a>{" "}
+            и условиями{" "}
+            <a
+              href="/dogovor"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-500 hover:text-blue-600 underline underline-offset-2"
+            >
+              публичной оферты
+            </a>
+            .
           </p>
 
           {/* Benefits */}
