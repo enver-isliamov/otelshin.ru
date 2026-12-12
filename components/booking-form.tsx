@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { formatRuPhoneInput } from "@/lib/contacts"
 
 export default function BookingForm() {
   const [formData, setFormData] = useState({
@@ -25,10 +26,11 @@ export default function BookingForm() {
   }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    })
+    const { name, value } = e.target
+    setFormData((prev) => ({
+      ...prev,
+      [name]: name === "phone" ? formatRuPhoneInput(value) : value,
+    }))
   }
 
   return (
@@ -61,6 +63,8 @@ export default function BookingForm() {
                   id="phone"
                   name="phone"
                   type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   required
                   placeholder="+7 (___) ___-__-__"
                   value={formData.phone}

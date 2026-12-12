@@ -40,3 +40,30 @@ export function getTelegramUrl(message: string = DEFAULT_MESSAGE): string {
 export function getMaxUrl(): string {
   return MAX_URL
 }
+
+/**
+ * Извлекает до 10 национальных цифр российского номера (без ведущей 7 или 8).
+ */
+export function extractRuPhoneDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, "")
+  if (!digits) return ""
+  if ((digits.startsWith("7") || digits.startsWith("8")) && digits.length > 1) {
+    return digits.slice(1, 11)
+  }
+  if (digits === "7" || digits === "8") {
+    return ""
+  }
+  return digits.slice(0, 10)
+}
+
+/**
+ * Форматирует ввод телефона на лету в маску +7 (___) ___-__-__ с удобным удалением через Backspace.
+ */
+export function formatRuPhoneInput(raw: string): string {
+  const d = extractRuPhoneDigits(raw)
+  if (!d) return ""
+  if (d.length <= 3) return `+7 (${d}`
+  if (d.length <= 6) return `+7 (${d.slice(0, 3)}) ${d.slice(3)}`
+  if (d.length <= 8) return `+7 (${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`
+  return `+7 (${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6, 8)}-${d.slice(8, 10)}`
+}

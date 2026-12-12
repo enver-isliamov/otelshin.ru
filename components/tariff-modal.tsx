@@ -5,7 +5,12 @@ import { useState, useEffect } from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { X, CircleCheck as CheckCircle, TriangleAlert as AlertTriangle, Sparkles } from "lucide-react"
-import { CALL_PHONE, CALL_PHONE_RAW } from "@/lib/contacts"
+import {
+  CALL_PHONE,
+  CALL_PHONE_RAW,
+  formatRuPhoneInput,
+  extractRuPhoneDigits,
+} from "@/lib/contacts"
 import { reachGoal, GOAL_ORDER_SUBMIT } from "@/lib/analytics"
 import { MessengerButtonsCompact } from "@/components/messenger-buttons"
 
@@ -34,7 +39,11 @@ export default function TariffModal({ isOpen, onClose, tariff }: TariffModalProp
   }, [isOpen])
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value })
+    const { name, value } = e.target
+    setFormData((prev) => ({
+      ...prev,
+      [name]: name === "phone" ? formatRuPhoneInput(value) : value,
+    }))
   }
 
   const getMessengerText = () => {
@@ -48,6 +57,10 @@ export default function TariffModal({ isOpen, onClose, tariff }: TariffModalProp
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (extractRuPhoneDigits(formData.phone).length < 10) {
+      setSubmitStatus({ type: "error", message: "Введите полный 10-значный номер телефона" })
+      return
+    }
     setIsSubmitting(true)
     setSubmitStatus({ type: null, message: "" })
 
@@ -184,6 +197,8 @@ export default function TariffModal({ isOpen, onClose, tariff }: TariffModalProp
                   id="modal-phone"
                   name="phone"
                   type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   required
                   placeholder="+7 (___) ___-__-__"
                   value={formData.phone}

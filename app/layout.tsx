@@ -5,6 +5,7 @@ import { headers, cookies } from "next/headers"
 import "./globals.css"
 import MetrikaTracker from "@/components/metrika-tracker"
 import SiteShell from "@/components/site-shell"
+import CookieConsent from "@/components/cookie-consent"
 
 const inter = Inter({ subsets: ["latin", "cyrillic"] })
 
@@ -200,6 +201,7 @@ export default async function RootLayout({
       <body className={inter.className}>
         {!skipMetrika && <MetrikaTracker />}
         <SiteShell initialIsCabinet={initialIsCabinet}>{children}</SiteShell>
+        <CookieConsent />
 
         {!skipMetrika && (
           <>
