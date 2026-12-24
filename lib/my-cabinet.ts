@@ -22,6 +22,24 @@ export interface LoyaltySummary {
   }
 }
 
+export interface PendingPaymentInfo {
+  id: string
+  amount: number
+  status: "pending" | "confirmed" | "rejected"
+  method: "sbp"
+  createdAt: string
+  reviewedAt?: string
+}
+
+export interface PaymentRecord {
+  id: string
+  amount: number
+  method: "sbp"
+  confirmedAt: string
+  debtBefore: number
+  debtAfter: number
+}
+
 export interface PublicClientCard {
   name: string
   phone: string
@@ -45,6 +63,8 @@ export interface PublicClientCard {
   debt: string
   isArchived: boolean
   loyalty?: LoyaltySummary
+  pendingPayment?: PendingPaymentInfo | null
+  payments?: PaymentRecord[]
 }
 
 export interface PublicHistoryItem {
@@ -149,5 +169,13 @@ export function mapClientRowToPublic(row: any): PublicClientCard {
     totalAmount: str(d["Общая сумма"]),
     debt: str(d["Долг"]),
     isArchived: Boolean(row.is_archived),
+    pendingPayment:
+      d.pending_payment &&
+      typeof d.pending_payment === "object" &&
+      d.pending_payment.id &&
+      d.pending_payment.status
+        ? (d.pending_payment as PendingPaymentInfo)
+        : null,
+    payments: Array.isArray(d.payments) ? (d.payments as PaymentRecord[]) : [],
   }
 }

@@ -16,6 +16,12 @@ export const MAX_PHONE = "+7 (979) 066-20-89"
 // Персональная ссылка на профиль в MAX (при наличии прямой ссылки вида https://max.ru/u/...)
 export const MAX_URL = process.env.NEXT_PUBLIC_MAX_URL || "https://max.ru"
 
+// Реквизиты для оплаты долга через СБП
+export const SBP_PHONE_DISPLAY = "+7 (978) 070-36-65"
+export const SBP_PHONE_RAW = "+79780703665"
+export const SBP_BANK = "Т-Банк"
+export const SBP_RECIPIENT = "Ислямов Э. Я."
+
 const DEFAULT_MESSAGE = "Здравствуйте! Хочу узнать про сезонное хранение шин в Симферополе."
 
 /**

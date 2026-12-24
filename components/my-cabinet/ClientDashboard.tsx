@@ -27,9 +27,12 @@ import {
   Check,
   X,
   Info,
+  CreditCard,
+  Copy,
 } from "lucide-react"
 import type { PublicClientCard, PublicHistoryItem } from "@/lib/my-cabinet"
 import { parseDateFlexible } from "@/lib/my-cabinet"
+import { SBP_PHONE_DISPLAY, SBP_PHONE_RAW, SBP_BANK, SBP_RECIPIENT } from "@/lib/contacts"
 import LicensePlateWidget from "./LicensePlateWidget"
 import { MessengerButtonsCompact } from "@/components/messenger-buttons"
 import {
@@ -38,6 +41,7 @@ import {
   GOAL_LK_REVIEW_CLICK,
   GOAL_LK_REVIEW_SUBMIT,
   GOAL_LK_REFERRAL_COPY,
+  GOAL_LK_PAYMENT_NOTIFY,
 } from "@/lib/analytics"
 
 interface ClientDashboardProps {
@@ -96,6 +100,17 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
   // Loyalty & Review state (from server)
   const [loyalty, setLoyalty] = useState(client.loyalty)
   const [showRatingInfo, setShowRatingInfo] = useState(false)
+
+  // SBP debt payment state
+  const [pendingPayment, setPendingPayment] = useState(client.pendingPayment || null)
+  const [showPayModal, setShowPayModal] = useState(false)
+  const [paySubmitting, setPaySubmitting] = useState(false)
+  const [payError, setPayError] = useState("")
+  const [copiedField, setCopiedField] = useState<"phone" | "amount" | "comment" | null>(null)
+
+  React.useEffect(() => {
+    setPendingPayment(client.pendingPayment || null)
+  }, [client.pendingPayment])
 
   // Site review state
   const [showSiteReview, setShowSiteReview] = useState(false)
@@ -240,6 +255,40 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
 
   const contractSuffix = client.contract ? ` (договор №${client.contract})` : ""
   const supportMessage = `Здравствуйте! Пишу из Личного кабинета (${client.name}${contractSuffix}).`
+  const paymentComment = `Хранение шин${client.contract ? ` №${client.contract}` : ""} (${client.name})`
+
+  const handleCopyValue = async (field: "phone" | "amount" | "comment", value: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopiedField(field)
+      setTimeout(() => setCopiedField((prev) => (prev === field ? null : prev)), 2000)
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleConfirmPaid = async () => {
+    setPayError("")
+    setPaySubmitting(true)
+    try {
+      const res = await fetch("/api/my/payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        setPayError(data.error || "Не удалось отправить отметку об оплате")
+      } else {
+        setPendingPayment(data.pendingPayment || null)
+        reachGoal(GOAL_LK_PAYMENT_NOTIFY, { amount: debtNum })
+        setShowPayModal(false)
+      }
+    } catch {
+      setPayError("Ошибка соединения. Попробуйте ещё раз.")
+    } finally {
+      setPaySubmitting(false)
+    }
+  }
 
   return (
     <div className="min-h-screen bg-[#f0f2f5] text-[#1c1e21] pb-10">
@@ -673,6 +722,32 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                         <span className="font-semibold text-emerald-600 text-xs">Оплачено</span>
                       )}
                     </div>
+                    {debtNum > 0 &&
+                      (pendingPayment?.status === "pending" ? (
+                        <div className="mt-2.5 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-[11px] font-semibold text-amber-800 leading-snug">
+                          ⏳ Оплата {pendingPayment.amount} ₽ отправлена на проверку администратору
+                        </div>
+                      ) : (
+                        <div className="pt-1">
+                          {pendingPayment?.status === "rejected" && (
+                            <p className="mt-1.5 text-[11px] text-red-600 leading-snug">
+                              Предыдущая отметка об оплате не подтверждена. Проверьте перевод или
+                              напишите в службу заботы.
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPayError("")
+                              setShowPayModal(true)
+                            }}
+                            className="w-full mt-2 py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-all"
+                          >
+                            <CreditCard className="w-3.5 h-3.5" />
+                            <span>Оплатить долг {debtNum} ₽ через СБП</span>
+                          </button>
+                        </div>
+                      ))}
                   </div>
                 </div>
               </div>
@@ -783,16 +858,32 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
                   {/* Negative patterns warning if any */}
                   {(loyalty.debtPenalty > 0 || loyalty.overduePenalty > 0) && (
                     <div className="mt-2.5 bg-red-500/20 border border-red-400/30 rounded-xl px-3 py-2 text-[11px] text-red-200 leading-snug">
-                      ⚠️ <b>Индекс снижен:</b>{" "}
-                      {[
-                        loyalty.debtPenalty > 0 ? `задолженность (−${loyalty.debtPenalty} б.)` : "",
-                        loyalty.overduePenalty > 0
-                          ? `просрочка ${loyalty.overdueDays} дн. (−${loyalty.overduePenalty} б.)`
-                          : "",
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
-                      . Погасите задолженность или продлите хранение для восстановления статуса.
+                      <div>
+                        ⚠️ <b>Индекс снижен:</b>{" "}
+                        {[
+                          loyalty.debtPenalty > 0
+                            ? `задолженность (−${loyalty.debtPenalty} б.)`
+                            : "",
+                          loyalty.overduePenalty > 0
+                            ? `просрочка ${loyalty.overdueDays} дн. (−${loyalty.overduePenalty} б.)`
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                        . Погасите задолженность или продлите хранение для восстановления статуса.
+                      </div>
+                      {debtNum > 0 && pendingPayment?.status !== "pending" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPayError("")
+                            setShowPayModal(true)
+                          }}
+                          className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-white underline underline-offset-2 hover:text-amber-200"
+                        >
+                          Оплатить долг {debtNum} ₽ →
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1072,6 +1163,150 @@ export default function ClientDashboard({ client, history, onLogout }: ClientDas
           </>
         )}
       </div>
+
+      {/* Модальное окно оплаты долга через СБП */}
+      {showPayModal && debtNum > 0 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Оплата долга через СБП"
+          className="fixed inset-0 bg-black/55 backdrop-blur-[2px] z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => !paySubmitting && setShowPayModal(false)}
+        >
+          <div
+            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl p-5 pb-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                  <CreditCard className="w-4 h-4" />
+                </div>
+                <h3 className="font-bold text-base text-[#1c1e21]">Оплата долга через СБП</h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Закрыть"
+                disabled={paySubmitting}
+                onClick={() => setShowPayModal(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 hover:text-gray-800 disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-blue-50 border border-blue-200/80 rounded-2xl p-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-medium text-blue-700">
+                  К оплате (полное погашение долга)
+                </div>
+                <div className="text-2xl font-extrabold text-[#1c1e21] tabular-nums">
+                  {debtNum} ₽
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleCopyValue("amount", String(debtNum))}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-blue-200 text-xs font-semibold text-blue-700 hover:bg-blue-100/50 transition-colors"
+              >
+                {copiedField === "amount" ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Скопировано</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Сумма</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-sm">
+              <div className="bg-[#f8fafc] border border-gray-200/80 rounded-xl p-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] text-[#606770]">Номер телефона (СБП)</div>
+                  <div className="font-bold text-[#1c1e21] tabular-nums">{SBP_PHONE_DISPLAY}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopyValue("phone", SBP_PHONE_RAW)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-100 transition-colors flex-shrink-0"
+                >
+                  {copiedField === "phone" ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Скопировано</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Копировать</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="bg-[#f8fafc] border border-gray-200/80 rounded-xl p-3">
+                <div className="text-[11px] text-[#606770]">Банк и получатель</div>
+                <div className="font-bold text-[#1c1e21]">
+                  {SBP_BANK} • {SBP_RECIPIENT}
+                </div>
+              </div>
+
+              <div className="bg-[#f8fafc] border border-gray-200/80 rounded-xl p-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] text-[#606770]">Комментарий к переводу</div>
+                  <div className="font-semibold text-[#1c1e21] text-xs break-words">
+                    {paymentComment}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopyValue("comment", paymentComment)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-100 transition-colors flex-shrink-0"
+                >
+                  {copiedField === "comment" ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Скопировано</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Копировать</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <p className="text-xs text-[#606770] leading-relaxed bg-gray-50 rounded-xl p-3 border border-gray-100">
+              1. Переведите точную сумму <b>{debtNum} ₽</b> через СБП на <b>{SBP_BANK}</b> в
+              приложении вашего банка.
+              <br />
+              2. Нажмите кнопку ниже — администратор проверит поступление и сразу спишет долг.
+            </p>
+
+            {payError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-xl px-3 py-2">
+                {payError}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={paySubmitting}
+              onClick={handleConfirmPaid}
+              className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all disabled:opacity-50"
+            >
+              <Check className="w-4 h-4 stroke-[3]" />
+              <span>{paySubmitting ? "Отправляем..." : `Я оплатил ${debtNum} ₽`}</span>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

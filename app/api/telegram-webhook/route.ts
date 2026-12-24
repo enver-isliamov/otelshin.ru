@@ -167,6 +167,14 @@ const CABINET_INLINE_MARKUP = {
 
 export async function POST(request: NextRequest) {
   try {
+    const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET
+    if (webhookSecret) {
+      const headerSecret = request.headers.get("x-telegram-bot-api-secret-token")
+      if (headerSecret !== webhookSecret) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+      }
+    }
+
     const body = await request.json()
 
     // 0. Обработка нажатий на inline-кнопки (callback_query) — обновляем текущее сообщение!
@@ -313,6 +321,161 @@ export async function POST(request: NextRequest) {
           chatId,
           [{ type: "paragraph", text: msgText.replace(/<[^>]+>/g, "") }],
           msgText,
+          undefined,
+          messageId
+        )
+        return NextResponse.json({ ok: true })
+      }
+
+      if (
+        (data.startsWith("approve_pay:") || data.startsWith("reject_pay:")) &&
+        ADMIN_CHAT_IDS.has(String(chatId))
+      ) {
+        const [, phoneLast10, paymentId] = data.split(":")
+        const isApprove = data.startsWith("approve_pay:")
+
+        const { matchedRows, activeOrder } = await findClientOrdersByPhone(phoneLast10)
+        const targetRow = matchedRows.find((r) => !r.is_archived) || matchedRows[0]
+        if (!targetRow) {
+          const notFoundMsg = "❌ Клиент не найден."
+          await sendOrEditMessage(
+            chatId,
+            [{ type: "paragraph", text: notFoundMsg }],
+            notFoundMsg,
+            undefined,
+            messageId
+          )
+          return NextResponse.json({ ok: true })
+        }
+
+        const currentData =
+          targetRow.data && typeof targetRow.data === "object" ? { ...targetRow.data } : {}
+        const pending = currentData.pending_payment
+
+        if (!pending || pending.id !== paymentId || pending.status !== "pending") {
+          const processedMsg = `ℹ️ <b>Этот платёж уже обработан</b> (${escapeHtml(
+            activeOrder?.name || phoneLast10
+          )}).`
+          await sendOrEditMessage(
+            chatId,
+            [{ type: "paragraph", text: processedMsg.replace(/<[^>]+>/g, "") }],
+            processedMsg,
+            undefined,
+            messageId
+          )
+          return NextResponse.json({ ok: true })
+        }
+
+        const paidAmount = Math.max(0, Math.round(Number(pending.amount || 0)))
+        const debtBefore = Math.max(0, Math.round(Number(currentData["Долг"] || 0)))
+        const nowIso = new Date().toISOString()
+
+        if (isApprove) {
+          const debtAfter = Math.max(0, debtBefore - paidAmount)
+          currentData["Долг"] = debtAfter
+          const prevPayments = Array.isArray(currentData.payments) ? currentData.payments : []
+          currentData.payments = [
+            {
+              id: paymentId,
+              amount: paidAmount,
+              method: "sbp",
+              confirmedAt: nowIso,
+              debtBefore,
+              debtAfter,
+            },
+            ...prevPayments,
+          ].slice(0, 50)
+          currentData.pending_payment = {
+            ...pending,
+            status: "confirmed",
+            reviewedAt: nowIso,
+          }
+
+          const patchRes = await supabaseAdminFetch(
+            `clients?id=eq.${encodeURIComponent(targetRow.id)}`,
+            {
+              method: "PATCH",
+              body: JSON.stringify({
+                data: currentData,
+                updated_at: nowIso,
+              }),
+            }
+          )
+
+          if (!patchRes.ok) {
+            await sendTelegramHtml(
+              chatId,
+              "⚠️ Ошибка записи в базу Supabase — долг не списан, нажмите кнопку повторно."
+            )
+            return NextResponse.json({ ok: true })
+          }
+
+          const okMsg =
+            `✅ <b>Оплата ${paidAmount} ₽ подтверждена!</b>\n` +
+            `Клиент: <b>${escapeHtml(activeOrder?.name || phoneLast10)}</b>` +
+            (activeOrder?.contract ? ` (договор №${escapeHtml(activeOrder.contract)})` : "") +
+            `\nДолг в базе: <b>${debtBefore} ₽ → ${debtAfter} ₽</b>` +
+            (debtAfter === 0
+              ? "\n🎉 Задолженность погашена, штраф в Индексе доверия снят."
+              : "")
+
+          await sendOrEditMessage(
+            chatId,
+            [{ type: "paragraph", text: okMsg.replace(/<[^>]+>/g, "") }],
+            okMsg,
+            undefined,
+            messageId
+          )
+
+          const clientChatId = targetRow.chat_id || currentData["Chat ID"]
+          if (clientChatId && String(clientChatId) !== String(chatId)) {
+            await sendTelegramHtml(
+              clientChatId,
+              `✅ <b>Оплата ${paidAmount} ₽ подтверждена!</b>\n${
+                debtAfter === 0
+                  ? "Ваша задолженность полностью погашена, данные в личном кабинете обновлены."
+                  : `Остаток задолженности: ${debtAfter} ₽.`
+              }`
+            )
+          }
+          return NextResponse.json({ ok: true })
+        }
+
+        // Отклонение платежа — долг остаётся без изменений
+        currentData.pending_payment = {
+          ...pending,
+          status: "rejected",
+          reviewedAt: nowIso,
+        }
+
+        const patchRes = await supabaseAdminFetch(
+          `clients?id=eq.${encodeURIComponent(targetRow.id)}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              data: currentData,
+              updated_at: nowIso,
+            }),
+          }
+        )
+
+        if (!patchRes.ok) {
+          await sendTelegramHtml(
+            chatId,
+            "⚠️ Ошибка записи в базу Supabase — статус не обновлён, попробуйте ещё раз."
+          )
+          return NextResponse.json({ ok: true })
+        }
+
+        const rejectMsg =
+          `❌ <b>Оплата ${paidAmount} ₽ отклонена</b> (поступление не подтверждено)\n` +
+          `Клиент: <b>${escapeHtml(activeOrder?.name || phoneLast10)}</b>\n` +
+          `Долг в базе без изменений: <b>${debtBefore} ₽</b>.`
+
+        await sendOrEditMessage(
+          chatId,
+          [{ type: "paragraph", text: rejectMsg.replace(/<[^>]+>/g, "") }],
+          rejectMsg,
           undefined,
           messageId
         )
